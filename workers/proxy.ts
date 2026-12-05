@@ -36,7 +36,7 @@ export default {
           method: request.method,
           headers: forwardHeaders,
           body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body,
-          redirect: "follow",
+          redirect: "manual",
         });
 
         const responseHeaders = new Headers(backendResponse.headers);
