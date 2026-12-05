@@ -199,11 +199,10 @@ VECTALIS is architected to eliminate paid Redis/broker bills and run within free
 2. **Backend Analytical Engine — CPython Container (`$0/mo` Render Free Tier):**
    Deploy [`backend/`](backend/) via [`render.yaml`](render.yaml). *(FastAPI + DuckDB + Pandas + ReportLab exceed Cloudflare Workers Free's 10 ms CPU / 128 MB isolate limits, so keeping the analytical compute engine in a CPython container avoids WebAssembly bottlenecks.)*
 3. **Frontend & Edge Proxy — Cloudflare Workers Static Assets (`$0/mo` Free Tier):**
-   Set `"BACKEND_API_URL"` in [`wrangler.jsonc`](wrangler.jsonc) to your FastAPI URL, build the frontend, and deploy at the global Cloudflare edge via [`workers/proxy.ts`](workers/proxy.ts):
-   ```powershell
-   npm --prefix frontend run build
-   npx wrangler deploy
-   ```
+   Set `"BACKEND_API_URL"` in [`wrangler.jsonc`](wrangler.jsonc) to your FastAPI URL. In Cloudflare Workers Builds (or locally), configure:
+   - **Build command:** `npm --prefix frontend ci && npm --prefix frontend run build`
+   - **Deploy command:** `npx wrangler deploy`
+   *(The custom `build.command` and `run_worker_first` rules in `wrangler.jsonc` automatically build `frontend/dist` and route `/api/*` + `/health` to [`workers/proxy.ts`](workers/proxy.ts).)*
 
 ---
 
