@@ -1,0 +1,74 @@
+# VECTALIS Backend Deployment Blueprint (Zero-Redis / Free-Tier Compatible)
+# Frontend SPA is served via Cloudflare Workers Static Assets (`wrangler.jsonc`).
+# Python/DuckDB FastAPI engine runs in CPython container (e.g. Render Free / Cloud Run Free)
+# because DuckDB/Pandas/ReportLab exceed Cloudflare Workers Free 10ms CPU & 128MB limits.
+services:
+  - type: web
+    name: vectalis-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: NVIDIA_RERANK_URL
+        value: https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-rerank-1b/reranking
+      - key: NVIDIA_RERANK_MODEL
+        value: nvidia/nemotron-3.5-rerank-1b
+      - key: NVIDIA_RERANK_ENABLED
+        value: "false"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: nexus-datasets
+      - key: SUPABASE_REPORTS_BUCKET
+        value: nexus-reports
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_GENERAL
+        value: "120"
+      - key: RATE_LIMIT_AUTH
+        value: "20"
+      - key: RATE_LIMIT_UPLOAD
+        value: "15"
+      - key: RATE_LIMIT_AI
+        value: "25"
+      - key: RATE_LIMIT_REPORT
+        value: "15"
+      - key: WORKER_ENABLED
+        value: "true"
+      - key: WORKER_MAX_CONCURRENCY
+        value: "4"
+      - key: JOB_MAX_RETRIES
+        value: "3"
+      - key: JOB_MAX_CONCURRENT_PER_USER
+        value: "3"
+      - key: JOB_LEASE_SECONDS
+        value: "120"
+      - key: JOB_TIMEOUT_SECONDS
+        value: "120"
+      - key: LOCAL_JWT_SECRET
+        generateValue: true
+      - key: MAX_UPLOAD_SIZE_MB
+        value: "10"
+      - key: MAX_DATASET_ROWS
+        value: "100000"
