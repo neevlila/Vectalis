@@ -58,10 +58,10 @@ async def request_timing_and_security_headers(request: Request, call_next):
     request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
     started = time.perf_counter()
 
-    # Fast local atomic IP rate-limit guard on /api/ routes (skips /health and static capabilities)
+    # Fast local atomic IP rate-limit guard on /api/ routes (skips /health, /api/health, and static capabilities)
     if (
         request.url.path.startswith("/api/")
-        and request.url.path != "/api/v1/system/capabilities"
+        and request.url.path not in ("/api/health", "/api/v1/system/capabilities")
         and settings.APP_ENV != "test"
     ):
         client_ip = request.client.host if request.client else "unknown"

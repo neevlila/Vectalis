@@ -49,6 +49,20 @@ export const ChartWidget = React.memo(function ChartWidget({
   onMove: (index: number, direction: -1 | 1) => void;
   onRemove: (chartId: string) => void;
 }) {
+  const [tablePage, setTablePage] = React.useState(1);
+  const TABLE_PAGE_SIZE = 10;
+
+  React.useEffect(() => {
+    setTablePage(1);
+  }, [chart.id, chart.rows.length]);
+
+  const totalTablePages = Math.max(1, Math.ceil(chart.rows.length / TABLE_PAGE_SIZE));
+  const safeTablePage = Math.min(tablePage, totalTablePages);
+  const visibleRows = chart.rows.slice(
+    (safeTablePage - 1) * TABLE_PAGE_SIZE,
+    safeTablePage * TABLE_PAGE_SIZE
+  );
+
   const hasData =
     chart.chart_type === 'table'
       ? chart.rows.length > 0
@@ -57,11 +71,11 @@ export const ChartWidget = React.memo(function ChartWidget({
   const numericCols = columns.filter((c) => c.semantic_type === 'numeric');
 
   return (
-    <Card className={`flex flex-col p-5 ${chart.width === 2 ? 'lg:col-span-2' : ''}`}>
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="text-base font-semibold text-[var(--text-primary)]">{chart.title}</h3>
-          <p className="text-xs text-[var(--text-muted)]">
+    <Card className={`flex min-w-0 flex-col overflow-hidden p-4 sm:p-5 ${chart.width === 2 ? 'lg:col-span-2' : ''}`}>
+      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-base font-semibold text-[var(--text-primary)]">{chart.title}</h3>
+          <p className="truncate text-xs text-[var(--text-muted)]">
             {chart.chart_type === 'scatter'
               ? `${chart.x_column} vs ${chart.y_column || '—'}`
               : chart.chart_type === 'histogram'
@@ -81,7 +95,7 @@ export const ChartWidget = React.memo(function ChartWidget({
             value={chart.chart_type}
             onChange={(val) => onChangeType(chart.id, val as ChartType)}
             options={CHART_TYPES}
-            className="min-w-[104px] bg-[var(--bg-canvas)]"
+            className="min-w-[104px] flex-1 bg-[var(--bg-canvas)] sm:flex-initial"
           />
 
           <button
@@ -89,7 +103,7 @@ export const ChartWidget = React.memo(function ChartWidget({
             onClick={() => onToggleWidth(chart.id)}
             title={chart.width === 2 ? 'Half width' : 'Full width'}
             aria-label={chart.width === 2 ? `Set ${chart.title} to half width` : `Set ${chart.title} to full width`}
-            className="rounded-lg border border-[var(--border-subtle)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-elevated)] hover:text-[var(--text-primary)]"
+            className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--border-subtle)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-elevated)] hover:text-[var(--text-primary)]"
           >
             {chart.width === 2 ? <Columns2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
@@ -99,7 +113,7 @@ export const ChartWidget = React.memo(function ChartWidget({
             disabled={index === 0}
             onClick={() => onMove(index, -1)}
             aria-label={`Move ${chart.title} earlier`}
-            className="rounded-lg border border-[var(--border-subtle)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-35"
+            className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--border-subtle)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-35"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
           </button>
@@ -109,7 +123,7 @@ export const ChartWidget = React.memo(function ChartWidget({
             disabled={index === total - 1}
             onClick={() => onMove(index, 1)}
             aria-label={`Move ${chart.title} later`}
-            className="rounded-lg border border-[var(--border-subtle)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-35"
+            className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--border-subtle)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-35"
           >
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
@@ -118,7 +132,7 @@ export const ChartWidget = React.memo(function ChartWidget({
             type="button"
             onClick={() => onRemove(chart.id)}
             aria-label={`Remove ${chart.title}`}
-            className="rounded-lg border border-[var(--border-subtle)] p-1.5 text-[var(--text-muted)] hover:border-rose-500/40 hover:text-[var(--status-negative)]"
+            className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--border-subtle)] p-1.5 text-[var(--text-muted)] hover:border-rose-500/40 hover:text-[var(--status-negative)]"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -194,29 +208,56 @@ export const ChartWidget = React.memo(function ChartWidget({
           No matching records for the active filters.
         </div>
       ) : chart.chart_type === 'table' ? (
-        <div className="overflow-x-auto rounded-lg border border-[var(--border-subtle)]">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)]">
-              <tr>
-                {chart.columns.map((col) => (
-                  <th key={col} className="whitespace-nowrap px-3 py-2.5 font-semibold">
-                    {col}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)]">
-              {chart.rows.map((row, rIdx) => (
-                <tr key={rIdx} className="hover:bg-[var(--bg-surface-elevated)]/50">
+        <div className="space-y-2">
+          <div className="overflow-x-auto rounded-lg border border-[var(--border-subtle)]">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)]">
+                <tr>
                   {chart.columns.map((col) => (
-                    <td key={col} className="whitespace-nowrap px-3 py-2 tabular-nums text-[var(--text-primary)]">
-                      {row[col] === null || row[col] === undefined ? '—' : String(row[col])}
-                    </td>
+                    <th key={col} className="whitespace-nowrap px-3 py-2.5 font-semibold">
+                      {col}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                {visibleRows.map((row, rIdx) => (
+                  <tr key={rIdx} className="hover:bg-[var(--bg-surface-elevated)]/50">
+                    {chart.columns.map((col) => (
+                      <td key={col} className="whitespace-nowrap px-3 py-2 tabular-nums text-[var(--text-primary)]">
+                        {row[col] === null || row[col] === undefined ? '—' : String(row[col])}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {totalTablePages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+              <span className="tabular-nums">
+                Page {safeTablePage} of {totalTablePages} ({chart.rows.length} rows)
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safeTablePage <= 1}
+                  onClick={() => setTablePage((p) => Math.max(1, p - 1))}
+                  className="min-h-[32px] rounded-md border border-[var(--border-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-40"
+                >
+                  Prev
+                </button>
+                <button
+                  type="button"
+                  disabled={safeTablePage >= totalTablePages}
+                  onClick={() => setTablePage((p) => Math.min(totalTablePages, p + 1))}
+                  className="min-h-[32px] rounded-md border border-[var(--border-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         <EChartCanvas chart={chart} theme={theme} />

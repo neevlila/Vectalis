@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as echarts from 'echarts/core';
 import { BarChart, LineChart, PieChart, ScatterChart } from 'echarts/charts';
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
@@ -31,7 +31,8 @@ type VectalisChartOption = ComposeOption<
 
 const PALETTE = ['#3B82F6', '#22D3EE', '#8B5CF6', '#10B981', '#F59E0B', '#60A5FA'];
 
-function buildOption(chart: ComputedChart, isDark: boolean): VectalisChartOption {
+function buildOption(chart: ComputedChart, isDark: boolean, containerWidth: number): VectalisChartOption {
+  const isCompact = containerWidth > 0 && containerWidth < 420;
   const textColor = isDark ? '#B6C6DC' : '#334A6B';
   const gridLineColor = isDark ? 'rgba(182, 198, 220, 0.12)' : '#D5E0EF';
   const tooltipBg = isDark ? '#081426' : '#FFFFFF';
@@ -40,9 +41,11 @@ function buildOption(chart: ComputedChart, isDark: boolean): VectalisChartOption
 
   const baseTooltip: TooltipComponentOption = {
     trigger: chart.chart_type === 'pie' || chart.chart_type === 'donut' || chart.chart_type === 'scatter' ? 'item' : 'axis',
+    confine: true,
+    triggerOn: 'mousemove|click',
     backgroundColor: tooltipBg,
     borderColor: tooltipBorder,
-    textStyle: { color: tooltipText, fontSize: 12 },
+    textStyle: { color: tooltipText, fontSize: isCompact ? 11 : 12 },
   };
 
   if (chart.chart_type === 'pie' || chart.chart_type === 'donut') {
@@ -56,17 +59,28 @@ function buildOption(chart: ComputedChart, isDark: boolean): VectalisChartOption
       tooltip: baseTooltip,
       legend: {
         bottom: 0,
-        textStyle: { color: textColor, fontSize: 11 },
+        textStyle: { color: textColor, fontSize: isCompact ? 10 : 11 },
+        itemWidth: isCompact ? 10 : 14,
+        itemHeight: isCompact ? 8 : 10,
+        pageIconSize: 10,
         type: 'scroll',
       },
       series: [
         {
           name: chart.series[0]?.name || chart.title,
           type: 'pie',
-          radius: chart.chart_type === 'donut' ? ['46%', '72%'] : '68%',
-          center: ['50%', '44%'],
+          radius:
+            chart.chart_type === 'donut'
+              ? isCompact
+                ? ['38%', '62%']
+                : ['46%', '72%']
+              : isCompact
+                ? '58%'
+                : '68%',
+          center: isCompact ? ['50%', '43%'] : ['50%', '44%'],
           itemStyle: { borderColor: isDark ? '#101F35' : '#FFFFFF', borderWidth: 2 },
-          label: { color: textColor, fontSize: 11 },
+          label: { show: !isCompact, color: textColor, fontSize: 11 },
+          labelLine: { show: !isCompact },
           data: pieData,
         },
       ],
@@ -86,30 +100,38 @@ function buildOption(chart: ComputedChart, isDark: boolean): VectalisChartOption
           return `${chart.x_column}: <b>${val[0]}</b><br/>${chart.y_column || 'Y'}: <b>${val[1]}</b>`;
         },
       },
-      grid: { left: 60, right: 20, top: 20, bottom: 44 },
+      grid: {
+        containLabel: true,
+        left: isCompact ? 10 : 18,
+        right: isCompact ? 12 : 20,
+        top: 18,
+        bottom: isCompact ? 28 : 34,
+      },
       xAxis: {
         type: 'value',
         name: chart.x_column,
         nameLocation: 'middle',
-        nameGap: 26,
-        nameTextStyle: { color: textColor, fontSize: 11 },
-        axisLabel: { color: textColor, fontSize: 11 },
+        nameGap: isCompact ? 20 : 26,
+        splitNumber: isCompact ? 3 : 5,
+        nameTextStyle: { color: textColor, fontSize: isCompact ? 10 : 11 },
+        axisLabel: { color: textColor, fontSize: isCompact ? 10 : 11 },
         splitLine: { lineStyle: { color: gridLineColor } },
       },
       yAxis: {
         type: 'value',
-        name: chart.y_column || '',
+        name: isCompact ? '' : chart.y_column || '',
         nameLocation: 'middle',
-        nameGap: 44,
+        nameGap: 40,
+        splitNumber: isCompact ? 4 : 5,
         nameTextStyle: { color: textColor, fontSize: 11 },
-        axisLabel: { color: textColor, fontSize: 11 },
+        axisLabel: { color: textColor, fontSize: isCompact ? 10 : 11 },
         splitLine: { lineStyle: { color: gridLineColor } },
       },
       series: [
         {
           name: chart.series[0]?.name || 'Points',
           type: 'scatter',
-          symbolSize: 8,
+          symbolSize: isCompact ? 6 : 8,
           itemStyle: { opacity: 0.85 },
           data: pts,
         },
@@ -119,26 +141,42 @@ function buildOption(chart: ComputedChart, isDark: boolean): VectalisChartOption
 
   const values = (chart.series[0]?.data || []) as number[];
   const isLineOrArea = chart.chart_type === 'line' || chart.chart_type === 'area';
+  const shouldRotate = chart.categories.length > (isCompact ? 4 : 6);
 
   return {
-    color: [chart.chart_type === 'histogram' ? PALETTE[2] : chart.chart_type === 'line' || chart.chart_type === 'area' ? PALETTE[1] : PALETTE[0]],
+    color: [
+      chart.chart_type === 'histogram'
+        ? PALETTE[2]
+        : isLineOrArea
+          ? PALETTE[1]
+          : PALETTE[0],
+    ],
     tooltip: baseTooltip,
-    grid: { left: 56, right: 18, top: 18, bottom: chart.categories.length > 6 ? 52 : 34 },
+    grid: {
+      containLabel: true,
+      left: isCompact ? 8 : 14,
+      right: isCompact ? 10 : 16,
+      top: 16,
+      bottom: shouldRotate ? 14 : 10,
+    },
     xAxis: {
       type: 'category',
       data: chart.categories,
       axisLabel: {
         color: textColor,
-        fontSize: 11,
-        rotate: chart.categories.length > 6 ? 25 : 0,
+        fontSize: isCompact ? 10 : 11,
+        rotate: shouldRotate ? (isCompact ? 32 : 25) : 0,
         overflow: 'truncate',
-        width: 90,
+        width: isCompact ? 58 : 90,
+        interval: 'auto',
+        hideOverlap: true,
       },
       axisLine: { lineStyle: { color: gridLineColor } },
     },
     yAxis: {
       type: 'value',
-      axisLabel: { color: textColor, fontSize: 11 },
+      splitNumber: isCompact ? 4 : 5,
+      axisLabel: { color: textColor, fontSize: isCompact ? 10 : 11 },
       splitLine: { lineStyle: { color: gridLineColor } },
     },
     series: [
@@ -146,7 +184,7 @@ function buildOption(chart: ComputedChart, isDark: boolean): VectalisChartOption
         name: chart.series[0]?.name || 'Value',
         type: isLineOrArea ? 'line' : 'bar',
         smooth: isLineOrArea ? 0.25 : false,
-        barMaxWidth: 38,
+        barMaxWidth: isCompact ? 26 : 38,
         itemStyle: isLineOrArea ? undefined : { borderRadius: [4, 4, 0, 0] },
         areaStyle:
           chart.chart_type === 'area'
@@ -166,7 +204,7 @@ function buildOption(chart: ComputedChart, isDark: boolean): VectalisChartOption
 export function EChartCanvas({
   chart,
   theme,
-  height = 290,
+  height,
 }: {
   chart: ComputedChart;
   theme: 'dark' | 'light';
@@ -174,15 +212,34 @@ export function EChartCanvas({
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const instanceRef = useRef<echarts.ECharts | null>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(600);
+
+  const resolvedHeight = height ?? (containerWidth < 420 ? 235 : 290);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
+    const existing = echarts.getInstanceByDom(el);
+    if (existing) {
+      existing.dispose();
+    }
+
     const instance = echarts.init(el);
     instanceRef.current = instance;
+    if (el.clientWidth > 0) {
+      setContainerWidth(el.clientWidth);
+    }
 
-    const observer = new ResizeObserver(() => {
+    const observer = new ResizeObserver((entries) => {
+      const nextWidth = entries[0]?.contentRect?.width;
+      if (typeof nextWidth === 'number' && nextWidth > 0) {
+        setContainerWidth((prev) => {
+          const prevCompact = prev < 420;
+          const nextCompact = nextWidth < 420;
+          return prevCompact === nextCompact ? prev : Math.round(nextWidth);
+        });
+      }
       instance.resize();
     });
     observer.observe(el);
@@ -195,13 +252,15 @@ export function EChartCanvas({
   }, []);
 
   useEffect(() => {
-    instanceRef.current?.setOption(buildOption(chart, theme === 'dark'), true);
-  }, [chart, theme]);
+    instanceRef.current?.setOption(buildOption(chart, theme === 'dark', containerWidth), true);
+    instanceRef.current?.resize();
+  }, [chart, theme, containerWidth, resolvedHeight]);
 
   return (
     <div
       ref={containerRef}
-      style={{ height: `${height}px`, width: '100%' }}
+      style={{ height: `${resolvedHeight}px`, width: '100%' }}
+      className="min-w-0 max-w-full overflow-hidden touch-pan-y"
       role="img"
       aria-label={`${chart.title} ${chart.chart_type} chart`}
     />

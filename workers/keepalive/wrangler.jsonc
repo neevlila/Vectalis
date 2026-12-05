@@ -1,0 +1,13 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "vectalis-backend-keepalive",
+  "main": "index.ts",
+  "compatibility_date": "2026-12-01",
+  "triggers": {
+    "crons": ["*/12 * * * *"]
+  },
+  "vars": {
+    "BACKEND_HEALTH_URL": "https://vectalis-api.onrender.com/api/health",
+    "REQUEST_TIMEOUT_MS": "8000"
+  }
+}

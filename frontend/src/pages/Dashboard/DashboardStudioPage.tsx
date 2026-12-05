@@ -528,13 +528,13 @@ export function DashboardStudioPage() {
     <div className="space-y-5">
       {/* Studio Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 sm:gap-3">
           {spec ? (
             <input
               aria-label="Dashboard title"
               value={spec.title}
               onChange={(e) => setSpec({ ...spec, title: e.target.value })}
-              className="min-w-[240px] rounded-lg border border-transparent bg-transparent px-2 py-1 text-xl font-bold hover:border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-surface)] focus:outline-none"
+              className="w-full min-w-0 rounded-lg border border-transparent bg-transparent px-2 py-1 text-lg font-bold hover:border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-surface)] focus:outline-none sm:w-auto sm:min-w-[220px] sm:text-xl"
             />
           ) : (
             <h1 className="text-xl font-bold">Dashboard Studio</h1>
@@ -551,7 +551,7 @@ export function DashboardStudioPage() {
                 label: d.title,
                 description: `v${d.current_version} • ${d.spec.charts.length} charts`,
               }))}
-              className="min-w-[180px]"
+              className="w-full sm:w-auto sm:min-w-[180px]"
             />
           )}
 
@@ -600,29 +600,31 @@ export function DashboardStudioPage() {
 
       {/* Quick Regenerate Bar */}
       {datasetsQ.data && datasetsQ.data.length > 0 && (
-        <div className="liquid-glass rounded-xl p-3.5">
-          <form onSubmit={handleQuickGenerate} className="flex flex-wrap items-center gap-2.5">
-            <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-ai)]" />
-            <Select
-              size="sm"
-              aria-label="Dataset for new dashboard"
-              value={genDatasetId || activeDashboardMeta?.dataset_id || datasetsQ.data[0].id}
-              onChange={setGenDatasetId}
-              options={datasetsQ.data.map((d) => ({
-                value: d.id,
-                label: d.name,
-                description: `${d.row_count.toLocaleString()} rows`,
-              }))}
-              className="min-w-[180px] bg-[var(--bg-canvas)]"
-            />
+        <div className="liquid-glass rounded-xl p-3 sm:p-3.5">
+          <form onSubmit={handleQuickGenerate} className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="flex items-center gap-2 sm:w-auto">
+              <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-ai)]" />
+              <Select
+                size="sm"
+                aria-label="Dataset for new dashboard"
+                value={genDatasetId || activeDashboardMeta?.dataset_id || datasetsQ.data[0].id}
+                onChange={setGenDatasetId}
+                options={datasetsQ.data.map((d) => ({
+                  value: d.id,
+                  label: d.name,
+                  description: `${d.row_count.toLocaleString()} rows`,
+                }))}
+                className="w-full bg-[var(--bg-canvas)] sm:w-auto sm:min-w-[180px]"
+              />
+            </div>
             <input
               aria-label="Generate new dashboard prompt"
               value={genPrompt}
               onChange={(e) => setGenPrompt(e.target.value)}
               placeholder="Generate a new dashboard from natural language..."
-              className="min-w-[220px] flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs"
+              className="min-w-0 w-full flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-sm sm:text-xs"
             />
-            <Button type="submit" size="sm" variant="secondary" disabled={generating}>
+            <Button type="submit" size="sm" variant="secondary" disabled={generating} className="w-full sm:w-auto">
               {generating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               New AI Dashboard
             </Button>
@@ -652,7 +654,7 @@ export function DashboardStudioPage() {
         <DashboardSkeleton />
       ) : (
         <div className="grid gap-6 xl:grid-cols-12">
-          <div className="space-y-5 xl:col-span-8">
+          <div className="min-w-0 space-y-5 xl:col-span-8">
             {/* Global & Date Filters */}
             <div className="liquid-glass flex flex-wrap items-center gap-3 rounded-xl p-3.5">
               <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
@@ -677,7 +679,7 @@ export function DashboardStudioPage() {
                       { value: '', label: `All ${opt.column}` },
                       ...opt.values.map((v) => ({ value: String(v), label: String(v) })),
                     ]}
-                    className="min-w-[140px] bg-[var(--bg-canvas)]"
+                    className="min-w-0 flex-1 bg-[var(--bg-canvas)] sm:min-w-[140px] sm:flex-initial"
                   />
                 ))}
 
@@ -741,8 +743,8 @@ export function DashboardStudioPage() {
           </div>
 
           {/* AI Analyst Sidebar */}
-          <div className="xl:col-span-4">
-            <div className="sticky top-6">
+          <div className="min-w-0 xl:col-span-4">
+            <div className="xl:sticky xl:top-6">
               <AIAnalystPanel
                 messages={messages}
                 loading={aiBusy}

@@ -200,7 +200,7 @@ export function UploadPage() {
         }}
         onDragLeave={() => setDragActive(false)}
         onDrop={handleDrop}
-        className={`border-2 border-dashed p-8 text-center transition-colors ${
+        className={`border-2 border-dashed p-5 text-center transition-colors sm:p-8 ${
           dragActive ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/5' : 'border-[var(--border-strong)]'
         }`}
       >
@@ -303,7 +303,7 @@ export function UploadPage() {
           </Card>
 
           {/* Quality Metrics */}
-          <div className="grid gap-4 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <Card className="p-4">
               <p className="text-xs text-[var(--text-muted)]">Rows / Columns</p>
               <p className="mt-1 tabular-nums text-xl font-bold">
@@ -434,12 +434,12 @@ export function UploadPage() {
           {/* Paginated Preview */}
           {preview && (
             <Card className="overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3.5 sm:px-5">
                 <div className="flex items-center gap-2">
                   <FileSpreadsheet className="h-4 w-4 text-[var(--accent-primary)]" />
                   <h2 className="text-base font-semibold">Data Preview</h2>
                 </div>
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="tabular-nums text-[var(--text-muted)]">
                     Page {preview.page} of {preview.total_pages}
                   </span>

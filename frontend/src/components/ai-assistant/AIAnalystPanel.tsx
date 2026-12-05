@@ -38,13 +38,13 @@ export function AIAnalystPanel({
   };
 
   return (
-    <div className="liquid-glass flex h-full min-h-[520px] flex-col overflow-hidden rounded-xl">
-      <div className="flex items-center justify-between border-b border-[var(--glass-border)] px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <VectalisMark className="h-8 w-8" />
-          <div>
-            <h2 className="text-sm font-semibold">VECTALIS Analyst</h2>
-            <p className="text-[11px] text-[var(--text-muted)]">Grounded Q&A & conversational edits</p>
+    <div className="liquid-glass flex min-h-[380px] max-h-[80dvh] flex-col overflow-hidden rounded-xl sm:min-h-[480px] xl:h-[calc(100dvh-7rem)] xl:max-h-[760px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--glass-border)] px-3.5 py-3 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <VectalisMark className="h-8 w-8 shrink-0" />
+          <div className="min-w-0">
+            <h2 className="truncate text-sm font-semibold">VECTALIS Analyst</h2>
+            <p className="truncate text-[11px] text-[var(--text-muted)]">Grounded Q&A & conversational edits</p>
           </div>
         </div>
         <Badge tone="ai">
@@ -85,7 +85,7 @@ export function AIAnalystPanel({
             className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
           >
             <div
-              className={`max-w-[92%] whitespace-pre-line rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${
+              className={`max-w-[92%] break-words whitespace-pre-line rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${
                 msg.role === 'user'
                   ? 'bg-[var(--accent-primary)] text-white'
                   : 'border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]'
@@ -112,7 +112,7 @@ export function AIAnalystPanel({
       </div>
 
       <form onSubmit={handleSubmit} className="border-t border-[var(--glass-border)] p-3">
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <label htmlFor="ai-analyst-input" className="sr-only">
             Ask AI Analyst
           </label>
@@ -121,9 +121,15 @@ export function AIAnalystPanel({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask a question or edit a chart..."
-            className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+            className="min-w-0 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none sm:text-sm"
           />
-          <Button type="submit" size="sm" disabled={loading || !input.trim()} aria-label="Send message">
+          <Button
+            type="submit"
+            size="sm"
+            className="min-h-[40px] min-w-[40px] shrink-0"
+            disabled={loading || !input.trim()}
+            aria-label="Send message"
+          >
             <Send className="h-4 w-4" />
           </Button>
         </div>

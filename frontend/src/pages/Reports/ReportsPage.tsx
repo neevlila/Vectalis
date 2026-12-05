@@ -76,7 +76,7 @@ export function ReportsPage() {
             Create or save a dashboard first before exporting a report.
           </p>
         ) : (
-          <div className="mt-3 flex flex-wrap items-center gap-3">
+          <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <Select
               aria-label="Select dashboard to export"
               value={activeDash}
@@ -86,7 +86,7 @@ export function ReportsPage() {
                 label: d.title,
                 description: `v${d.current_version} • ${d.spec.charts.length} charts`,
               }))}
-              className="min-w-[220px] flex-1 bg-[var(--bg-canvas)]"
+              className="w-full bg-[var(--bg-canvas)] sm:min-w-[220px] sm:flex-1"
             />
             <Select
               aria-label="Export format"
@@ -97,9 +97,9 @@ export function ReportsPage() {
                 { value: 'xlsx', label: 'Excel (.xlsx)' },
                 { value: 'csv', label: 'CSV Summary' },
               ]}
-              className="min-w-[160px] bg-[var(--bg-canvas)]"
+              className="w-full bg-[var(--bg-canvas)] sm:w-auto sm:min-w-[160px]"
             />
-            <Button onClick={() => void handleGenerate()} disabled={generating}>
+            <Button onClick={() => void handleGenerate()} disabled={generating} className="w-full sm:w-auto">
               {generating && <Loader2 className="h-4 w-4 animate-spin" />}
               Generate Report
             </Button>
@@ -147,9 +147,9 @@ export function ReportsPage() {
           </div>
           <div className="divide-y divide-[var(--border-subtle)]">
             {reports.map((r) => (
-              <div key={r.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
+              <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:gap-4 sm:px-5">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
                     <h3 className="truncate text-sm font-semibold">{r.title}</h3>
                     <Badge tone="primary">{r.export_format.toUpperCase()}</Badge>
                     <Badge tone="positive">{r.status}</Badge>

@@ -15,6 +15,7 @@ import { Select } from '@/components/ui/Select';
 
 vi.mock('echarts/core', () => ({
   use: vi.fn(),
+  getInstanceByDom: vi.fn(() => null),
   init: () => ({
     setOption: vi.fn(),
     resize: vi.fn(),
@@ -962,5 +963,145 @@ describe('VECTALIS Frontend', () => {
         }),
     });
     await waitFor(() => expect(screen.getByText('Dashboard saved')).toBeInTheDocument());
+  });
+
+  it('supports collapsible desktop sidebar, mobile navigation drawer, and table chart pagination', async () => {
+    const { ChartWidget } = await import('@/components/dashboard/ChartWidget');
+    localStorage.setItem('nexus_bi_token', 'test-token');
+    window.history.pushState({}, '', '/workspace');
+
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/v1/auth/me')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              id: 'u1',
+              email: 'alice@example.com',
+              full_name: 'Alice',
+              theme: 'dark',
+              allow_dataset_deletion: true,
+              created_at: new Date().toISOString(),
+            }),
+        });
+      }
+      return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify([]) });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { unmount } = render(<App />);
+
+    // Collapsible desktop sidebar
+    const collapseBtn = await screen.findByRole('button', { name: 'Collapse sidebar' });
+    await userEvent.click(collapseBtn);
+    expect(localStorage.getItem('vectalis_sidebar_collapsed')).toBe('true');
+    const expandBtn = await screen.findByRole('button', { name: 'Expand sidebar' });
+    await userEvent.click(expandBtn);
+    expect(localStorage.getItem('vectalis_sidebar_collapsed')).toBe('false');
+
+    // Mobile navigation drawer + Escape close
+    const openMenuBtn = screen.getByRole('button', { name: 'Open navigation menu' });
+    await userEvent.click(openMenuBtn);
+    expect(screen.getByRole('dialog', { name: 'Navigation menu' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Navigation menu' })).not.toBeInTheDocument();
+    unmount();
+
+    // Table chart client pagination (>10 rows)
+    const manyRows = Array.from({ length: 14 }, (_, idx) => ({ region: `Region ${idx + 1}`, revenue: (idx + 1) * 100 }));
+    render(
+      <ChartWidget
+        chart={{
+          id: 'tbl-1',
+          title: 'Regional Table',
+          chart_type: 'table',
+          x_column: 'region',
+          y_column: 'revenue',
+          aggregation: 'sum',
+          width: 1,
+          description: '',
+          categories: [],
+          series: [],
+          rows: manyRows,
+          columns: ['region', 'revenue'],
+          total_points: 14,
+        }}
+        theme="dark"
+        index={0}
+        total={1}
+        onChangeType={vi.fn()}
+        onToggleWidth={vi.fn()}
+        onMove={vi.fn()}
+        onRemove={vi.fn()}
+      />
+    );
+    expect(screen.getByText('Page 1 of 2 (14 rows)')).toBeInTheDocument();
+    expect(screen.getByText('Region 1')).toBeInTheDocument();
+    expect(screen.queryByText('Region 12')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('Page 2 of 2 (14 rows)')).toBeInTheDocument();
+    expect(screen.getByText('Region 12')).toBeInTheDocument();
+  });
+
+  it('validates Cloudflare keep-alive Worker health checks, auth header, errors, and timeouts', async () => {
+    const keepalive = await import('../../../workers/keepalive/index');
+
+    // 1. Healthy check with X-Health-Token header (never in URL query string)
+    const okFetch = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({ status: 'ok', health: 'healthy', timestamp: '2026-12-05T00:00:00Z', version: '1.0.0' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+    );
+    const okRes = await keepalive.pingBackendHealth(
+      { BACKEND_HEALTH_URL: 'https://vectalis-api.onrender.com/api/health', HEALTH_CHECK_SECRET: 'sec-123' },
+      okFetch as unknown as typeof fetch
+    );
+    expect(okRes.ok).toBe(true);
+    expect(okRes.status).toBe(200);
+    expect(okRes.health).toBe('healthy');
+    expect(okFetch).toHaveBeenCalledTimes(1);
+    const [calledUrl, calledInit] = okFetch.mock.calls[0];
+    expect(calledUrl).toBe('https://vectalis-api.onrender.com/api/health');
+    expect(calledUrl).not.toContain('sec-123');
+    expect((calledInit.headers as Record<string, string>)['X-Health-Token']).toBe('sec-123');
+
+    // 2. Non-200 failure never reports healthy
+    const errFetch = vi.fn().mockResolvedValue(new Response('Service Unavailable', { status: 503 }));
+    const errRes = await keepalive.pingBackendHealth(
+      { BACKEND_HEALTH_URL: 'https://vectalis-api.onrender.com/api/health' },
+      errFetch as unknown as typeof fetch
+    );
+    expect(errRes.ok).toBe(false);
+    expect(errRes.status).toBe(503);
+
+    // 3. Timeout failure handled safely
+    const abortErr = new Error('The operation was aborted');
+    abortErr.name = 'AbortError';
+    const timeoutFetch = vi.fn().mockRejectedValue(abortErr);
+    const timeoutRes = await keepalive.pingBackendHealth(
+      { BACKEND_HEALTH_URL: 'https://vectalis-api.onrender.com/api/health', REQUEST_TIMEOUT_MS: '1500' },
+      timeoutFetch as unknown as typeof fetch
+    );
+    expect(timeoutRes.ok).toBe(false);
+    expect(timeoutRes.error).toContain('timed out');
+
+    // 4. Direct HTTP fetch returns 405 scheduled-only response
+    const httpRes = await keepalive.default.fetch();
+    expect(httpRes.status).toBe(405);
+
+    // 5. Scheduled handler runs ping cleanly via waitUntil
+    const waited: Promise<unknown>[] = [];
+    vi.stubGlobal('fetch', okFetch);
+    await keepalive.default.scheduled(
+      { cron: '*/12 * * * *' },
+      { BACKEND_HEALTH_URL: 'https://vectalis-api.onrender.com/api/health' },
+      { waitUntil: (p) => waited.push(p) }
+    );
+    await Promise.all(waited);
   });
 });

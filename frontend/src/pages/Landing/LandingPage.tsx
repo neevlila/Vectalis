@@ -83,11 +83,11 @@ export function LandingPage() {
 
       <main>
         {/* Hero */}
-        <section className="mx-auto max-w-7xl px-4 pb-16 pt-14 sm:px-6 lg:pt-20">
-          <div className="grid items-center gap-12 lg:grid-cols-12">
-            <div className="space-y-6 lg:col-span-6">
+        <section className="mx-auto max-w-7xl px-4 pb-12 pt-10 sm:px-6 sm:pb-16 sm:pt-14 lg:pt-20">
+          <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
+            <div className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-6">
               <Badge tone="primary">AI-Powered Analytics & Business Intelligence</Badge>
-              <h1 className="text-4xl font-bold tracking-tight text-[var(--text-primary)] sm:text-5xl">
+              <h1 className="text-3xl font-bold tracking-tight text-[var(--text-primary)] sm:text-4xl lg:text-5xl">
                 Turn data into direction.
               </h1>
               <p className="max-w-xl text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg">
@@ -121,22 +121,22 @@ export function LandingPage() {
             </div>
 
             {/* Product Dashboard Preview */}
-            <div className="lg:col-span-6">
-              <Card className="overflow-hidden border-[var(--border-strong)] p-5">
-                <div className="mb-4 flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
-                  <div>
+            <div className="min-w-0 lg:col-span-6">
+              <Card className="overflow-hidden border-[var(--border-strong)] p-4 sm:p-5">
+                <div className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+                  <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium text-[var(--text-muted)]">Prompt</p>
                     <p className="text-sm font-medium text-[var(--text-primary)]">
                       “Show revenue, profit margin, monthly growth, and top regions”
                     </p>
                   </div>
-                  <Badge tone="ai">
+                  <Badge tone="ai" className="shrink-0">
                     <Sparkles className="h-3 w-3" />
                     Validated Spec
                   </Badge>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-3 sm:gap-3">
                   <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
                     <p className="text-[11px] text-[var(--text-muted)]">Revenue</p>
                     <p className="mt-1 tabular-nums text-lg font-bold">$188,200</p>
@@ -234,41 +234,43 @@ export function LandingPage() {
               </ul>
             </div>
 
-            <Card id="use-cases" className="overflow-hidden">
-              <div className="border-b border-[var(--border-subtle)] px-5 py-3.5">
+            <Card id="use-cases" className="min-w-0 overflow-hidden">
+              <div className="border-b border-[var(--border-subtle)] px-4 py-3.5 sm:px-5">
                 <h3 className="text-sm font-semibold">VECTALIS vs. Manual Spreadsheets</h3>
               </div>
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)]">
-                  <tr>
-                    <th className="px-4 py-2.5">Capability</th>
-                    <th className="px-4 py-2.5">VECTALIS</th>
-                    <th className="px-4 py-2.5">Manual Spreadsheets</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-subtle)]">
-                  <tr>
-                    <td className="px-4 py-3 font-medium">Natural-language dashboard build</td>
-                    <td className="px-4 py-3 text-[var(--status-positive)]">Seconds</td>
-                    <td className="px-4 py-3 text-[var(--text-muted)]">Hours of formulas</td>
-                  </tr>
-                  <tr>
-                    <td className="px-4 py-3 font-medium">Data quality & outlier audit</td>
-                    <td className="px-4 py-3 text-[var(--status-positive)]">Automatic on upload</td>
-                    <td className="px-4 py-3 text-[var(--text-muted)]">Manual checks</td>
-                  </tr>
-                  <tr>
-                    <td className="px-4 py-3 font-medium">Conversational chart edits</td>
-                    <td className="px-4 py-3 text-[var(--status-positive)]">Built-in</td>
-                    <td className="px-4 py-3 text-[var(--text-muted)]">Not supported</td>
-                  </tr>
-                  <tr>
-                    <td className="px-4 py-3 font-medium">Deterministic calculations</td>
-                    <td className="px-4 py-3 text-[var(--status-positive)]">DuckDB + Pandas</td>
-                    <td className="px-4 py-3 text-[var(--text-muted)]">Error-prone cell refs</td>
-                  </tr>
-                </tbody>
-              </table>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[420px] text-left text-xs">
+                  <thead className="bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)]">
+                    <tr>
+                      <th className="px-4 py-2.5">Capability</th>
+                      <th className="px-4 py-2.5">VECTALIS</th>
+                      <th className="px-4 py-2.5">Manual Spreadsheets</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-subtle)]">
+                    <tr>
+                      <td className="px-4 py-3 font-medium">Natural-language dashboard build</td>
+                      <td className="px-4 py-3 text-[var(--status-positive)]">Seconds</td>
+                      <td className="px-4 py-3 text-[var(--text-muted)]">Hours of formulas</td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-3 font-medium">Data quality & outlier audit</td>
+                      <td className="px-4 py-3 text-[var(--status-positive)]">Automatic on upload</td>
+                      <td className="px-4 py-3 text-[var(--text-muted)]">Manual checks</td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-3 font-medium">Conversational chart edits</td>
+                      <td className="px-4 py-3 text-[var(--status-positive)]">Built-in</td>
+                      <td className="px-4 py-3 text-[var(--text-muted)]">Not supported</td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-3 font-medium">Deterministic calculations</td>
+                      <td className="px-4 py-3 text-[var(--status-positive)]">DuckDB + Pandas</td>
+                      <td className="px-4 py-3 text-[var(--text-muted)]">Error-prone cell refs</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </Card>
           </div>
         </section>

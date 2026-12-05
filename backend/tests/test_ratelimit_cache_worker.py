@@ -219,6 +219,30 @@ async def test_api_system_routes_zero_redis(temp_settings: Settings):
             assert "redis_enabled" not in cap_data
             assert "rate_limit_backend" in cap_data
             assert cap_data["rate_limit_backend"] == "sqlite_atomic"
+
+            # 3. Lightweight /api/health returns minimal status with no diagnostics/secrets
+            res_api_health = await client.get("/api/health")
+            assert res_api_health.status_code == 200
+            assert res_api_health.headers.get("cache-control") == "no-store"
+            h_data = res_api_health.json()
+            assert set(h_data.keys()) == {"status", "health", "timestamp", "version"}
+            assert h_data["status"] == "ok"
+            assert h_data["health"] == "healthy"
+            assert h_data["version"] == "1.0.0"
+
+            # 4. Optional HEALTH_CHECK_SECRET rejects unauthenticated/query requests cleanly
+            secret_settings = temp_settings.model_copy(update={"HEALTH_CHECK_SECRET": "keepalive-secret-123"})
+            app.dependency_overrides[deps.get_settings] = lambda: secret_settings
+
+            unauth_health = await client.get("/api/health")
+            assert unauth_health.status_code == 401
+
+            query_leak_health = await client.get("/api/health?secret=keepalive-secret-123")
+            assert query_leak_health.status_code == 401
+
+            auth_health = await client.get("/api/health", headers={"X-Health-Token": "keepalive-secret-123"})
+            assert auth_health.status_code == 200
+            assert auth_health.json()["health"] == "healthy"
     finally:
         app.dependency_overrides.clear()
         await coordinator.shutdown()

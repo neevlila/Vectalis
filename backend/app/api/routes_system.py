@@ -1,5 +1,8 @@
 from dataclasses import asdict
-from fastapi import APIRouter, Depends
+from datetime import datetime, timezone
+import hmac
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 
 from app.ai.provider_registry import ProviderRegistry
 from app.api.deps import get_current_user, get_infra, get_job_coordinator
@@ -31,6 +34,36 @@ async def health_check(
             "max_concurrency": settings.WORKER_MAX_CONCURRENCY,
             "max_concurrent_per_user": settings.JOB_MAX_CONCURRENT_PER_USER,
         },
+    }
+
+
+@router.get("/api/health")
+def lightweight_api_health(
+    response: Response,
+    x_health_token: str | None = Header(default=None, alias="X-Health-Token"),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, str]:
+    """
+    Lightweight keep-alive health check endpoint:
+    - Zero database queries/writes
+    - Zero AI or dataset operations
+    - Zero sensitive config or internal diagnostics exposed
+    """
+    expected_secret = settings.HEALTH_CHECK_SECRET.strip()
+    if expected_secret:
+        provided = (x_health_token or "").strip()
+        if not provided or not hmac.compare_digest(provided, expected_secret):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid health check authorization.",
+            )
+
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "status": "ok",
+        "health": "healthy",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "version": "1.0.0",
     }
 
 

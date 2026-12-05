@@ -66,6 +66,7 @@ html.dark {
     color: var(--text-primary);
     font-family: "Inter", system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
   }
 
   h1,

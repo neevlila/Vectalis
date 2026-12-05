@@ -150,24 +150,37 @@ export function Modal({
   title: string;
   children: React.ReactNode;
 }) {
+  React.useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#081426]/65 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#081426]/65 p-3 backdrop-blur-xs sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="vectalis-modal-title"
+      onClick={onClose}
     >
-      <div className="liquid-glass w-full max-w-lg rounded-xl p-6">
-        <div className="mb-4 flex items-center justify-between gap-4">
-          <h2 id="vectalis-modal-title" className="text-lg font-semibold">
+      <div
+        className="liquid-glass max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-xl p-4 sm:p-6"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 id="vectalis-modal-title" className="min-w-0 truncate text-base font-semibold sm:text-lg">
             {title}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-elevated)] hover:text-[var(--text-primary)]"
+            className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-elevated)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" />
           </button>

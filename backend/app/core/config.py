@@ -91,6 +91,9 @@ class Settings(BaseSettings):
     SUPABASE_REPORTS_BUCKET: str = "nexus-reports"
     DATABASE_URL: str = ""
 
+    # Keep-Alive Health Check (optional shared secret header when configured)
+    HEALTH_CHECK_SECRET: str = ""
+
     # Caching (In-process bounded TTL cache, zero Redis)
     CACHE_TTL_AUTH_SECONDS: int = Field(default=120, ge=10, le=900)
     CACHE_TTL_METADATA_SECONDS: int = Field(default=300, ge=10, le=3600)

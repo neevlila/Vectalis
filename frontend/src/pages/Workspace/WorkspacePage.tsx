@@ -109,8 +109,8 @@ export function WorkspacePage() {
         </div>
       </div>
 
-      {/* Activity Overview */}
-      <div className="grid gap-4 sm:grid-cols-3">
+          {/* Activity Overview */}
+          <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-3">
         <Card className="p-5">
           <div className="flex items-center justify-between text-[var(--text-muted)]">
             <span className="text-xs font-medium">Uploaded Datasets</span>
@@ -206,15 +206,15 @@ export function WorkspacePage() {
       </Card>
 
       {/* Search and Sort */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative w-full max-w-sm">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full sm:max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--text-muted)]" />
           <input
             aria-label="Search dashboards and datasets"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search dashboards or datasets..."
-            className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2 pl-9 pr-3 text-sm text-[var(--text-primary)]"
+            className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2 pl-9 pr-3 text-base text-[var(--text-primary)] sm:text-sm"
           />
         </div>
         <Select
@@ -225,7 +225,7 @@ export function WorkspacePage() {
             { value: 'newest', label: 'Sort: Newest' },
             { value: 'name', label: 'Sort: Name' },
           ]}
-          className="min-w-[148px]"
+          className="w-full sm:w-auto sm:min-w-[148px]"
         />
       </div>
 
@@ -296,7 +296,7 @@ export function WorkspacePage() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
             {datasets.map((ds) => (
-              <Card key={ds.id} className="flex items-center justify-between gap-4 p-4">
+              <Card key={ds.id} className="flex flex-col gap-3 p-4 min-[420px]:flex-row min-[420px]:items-center min-[420px]:justify-between">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h3 className="truncate text-sm font-semibold">{ds.name}</h3>
