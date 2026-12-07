@@ -33,6 +33,7 @@ export function UploadPage() {
   const [lastFile, setLastFile] = useState<File | null>(null);
   const [uploadStatus, setUploadStatus] = useState<'idle' | 'uploading' | 'completed' | 'failed'>('idle');
   const [progress, setProgress] = useState<number | null>(null);
+  const [uploadStage, setUploadStage] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [nlPrompt, setNlPrompt] = useState(
@@ -88,6 +89,7 @@ export function UploadPage() {
     }
     setUploadStatus('uploading');
     setProgress(0);
+    setUploadStage('Reading uploaded file into browser worker');
     try {
       let createdId: string | null = null;
       if (capabilities?.worker_enabled) {
@@ -97,9 +99,10 @@ export function UploadPage() {
         const doneJob = await uploadJob.pollUntilDone(queued);
         createdId = doneJob.related_dataset_id || null;
       } else {
-        const created: DatasetMetadata = await api.uploadDataset(file, undefined, setProgress);
+        const created: DatasetMetadata = await api.uploadDataset(file, undefined, setProgress, setUploadStage);
         setUploadStatus('completed');
         setProgress(100);
+        setUploadStage('Dataset ready');
         createdId = created.id;
       }
       await queryClient.invalidateQueries({ queryKey: ['datasets'] });
@@ -232,6 +235,7 @@ export function UploadPage() {
             fileSizeBytes={lastFile.size}
             progress={progress}
             status={uploadStatus}
+            stageLabel={uploadStage}
             error={uploadError}
             onRetry={() => void handleFile(lastFile)}
           />

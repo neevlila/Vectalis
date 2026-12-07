@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 const srcPath = decodeURIComponent(new URL('./src', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1');
+const devProxyTarget = process.env.VITE_DEV_API_PROXY || 'http://localhost:3000';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -11,12 +12,19 @@ export default defineConfig({
       '@': srcPath,
     },
   },
+  optimizeDeps: {
+    exclude: ['@duckdb/duckdb-wasm'],
+  },
+  worker: {
+    format: 'es',
+  },
   build: {
     rollupOptions: {
       output: {
         manualChunks: {
           echarts: ['echarts/core', 'echarts/charts', 'echarts/components', 'echarts/renderers'],
           vendor: ['react', 'react-dom', 'react-router-dom', '@tanstack/react-query'],
+          supabase: ['@supabase/supabase-js'],
         },
       },
     },
@@ -25,11 +33,11 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        target: devProxyTarget,
         changeOrigin: true,
       },
       '/health': {
-        target: 'http://localhost:8000',
+        target: devProxyTarget,
         changeOrigin: true,
       },
     },

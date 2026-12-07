@@ -1,0 +1,26 @@
+{
+  "name": "vectalis",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "typecheck": "npx tsc -p tsconfig.json --noEmit && npm --prefix frontend run build",
+    "test:frontend": "npm --prefix frontend test",
+    "test:api": "npx tsc -p tsconfig.test.json && node --test api/.dist-test/__tests__/serverless.test.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1",
+    "jose": "^6.0.10",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@vercel/node": "^5.1.11",
+    "typescript": "^5.7.2"
+  }
+}
