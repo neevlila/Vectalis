@@ -24,3 +24,8 @@
 - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
 - Strict CORS origin allowlist (untrusted origins do not receive reflected `Access-Control-Allow-Origin`).
 - `Cache-Control: no-store` on `/api/*`.
+
+## 5. Dependency Security & Supply Chain
+- **Automated Audit Gate (`.github/workflows/ci.yml`):** Enforces `npm audit --omit=dev --audit-level=high` across both root (`api/`) and `frontend/` workspaces on every PR and push to `main` (`0` critical/high advisories).
+- **Patched Direct Dependencies:** Root and frontend run `zod@^4.6.7` (`GHSA-mrhx-c7xc-m3w5` resolved) and `echarts@^6.1.0` (`GHSA-fgmj-fm8m-jvvx` resolved). Transitive moderate advisories inside `exceljs@4.4.0` (`glob`/`rimraf`/`archiver`/`uuid`) affect filesystem/packaging utilities unused in VECTALIS's in-memory browser `ExcelJS.Workbook().xlsx.writeBuffer()` path.
+

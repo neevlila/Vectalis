@@ -30,9 +30,10 @@ It pairs **in-browser DuckDB-WASM + Web Worker analytics** (Parquet persistence,
 | **Frontend UI** | React, TypeScript, Vite 6, Tailwind CSS, Apache ECharts | `frontend/src/` |
 | **Browser Analytics** | Web Worker, DuckDB-WASM (`@duckdb/duckdb-wasm`), PapaParse, SheetJS | `frontend/src/engines/`, `frontend/src/workers/` |
 | **Client Exporters** | jsPDF, jspdf-autotable, ExcelJS | `frontend/src/engines/reportExporter.ts` |
-| **Serverless API** | Vercel Functions (Node.js 20+, TypeScript, Zod, `jose`) | `api/` |
+| **Serverless API** | Vercel Functions (Node.js 20+, TypeScript, Zod v4, `jose`) | `api/` |
 | **Auth, DB, Storage** | Supabase Auth, PostgreSQL (RLS), Supabase Storage (`datasets`) | `frontend/src/services/` |
-| **Legacy Fallback** | FastAPI / Python backend & Cloudflare keep-alive worker (decommissioned) | `backend/`, `render.yaml`, `workers/` |
+| **CI/CD** | GitHub Actions (`npm ci`, `npm audit`, typecheck, build, API/Vitest, browser smoke) | `.github/workflows/ci.yml` |
+| **Legacy Fallback** | FastAPI / Python backend (`backend/`, `render.yaml` preserved solely as rollback reference) | `backend/`, `render.yaml` |
 
 ---
 

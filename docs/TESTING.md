@@ -17,11 +17,11 @@ Compiles `tsconfig.test.json` and runs `api/__tests__/serverless.test.ts` coveri
 ```bash
 npm --prefix frontend test -- --run
 ```
-Runs 4 test suites (`27` tests):
-- `frontend/src/__tests__/App.test.tsx` (`12` tests): Landing page, theme toggle, FAQ, auth redirect/validation/visibility/password recovery, Studio KPI/chart controls, scatter/histogram switching, settings permissions, responsive sidebar/drawer, loading states, legacy keepalive unit test.
+Runs 4 test suites (`33` tests):
+- `frontend/src/__tests__/App.test.tsx` (`13` tests): Landing page, theme toggle, FAQ, auth redirect/validation/visibility, password recovery email + session/update flow, Studio UI clipping regression (`UI-01..UI-03`), scatter/histogram switching, settings permissions, responsive sidebar/drawer, loading states.
 - `frontend/src/__tests__/engines.parity.test.ts` (`6` tests): CSV/XLSX/JSON ingestion parity, aggregations (`sum`, `avg`, `median`, `min`, `max`, `count_distinct`, MoM delta), scatter/histogram, interactive cleaning (`drop_duplicates`, median/mode imputation, `revert_to_raw`), magic-byte rejection, numeric epoch date normalization (`AUD-01` regression guard).
 - `frontend/src/__tests__/reportExporter.test.ts` (`3` tests): Client-side CSV, XLSX (`PK` OOXML signature), and PDF (`%PDF` header) export validation.
-- `frontend/src/__tests__/scale.benchmark.test.ts` (`6` tests): Synthetic ground-truth statistics parity + `100`, `1,000`, `10,000`, `50,000`, and `100,000`-row performance benchmarks.
+- `frontend/src/__tests__/scale.benchmark.test.ts` (`11` tests): Synthetic ground-truth statistics parity, `100` to `100,000`-row performance benchmarks, `5`/`20`/`50`/`100`-column wide dataset benchmarks, and `500k` row-cap rejection check.
 
 ### Full Build & Typecheck
 ```bash
