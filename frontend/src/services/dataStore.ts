@@ -110,8 +110,8 @@ function mapDatasetRow(r: Record<string, unknown>): DatasetMetadata {
     file_size_bytes: Number(r.file_size_bytes || 0),
     row_count: Number(r.row_count || 0),
     column_count: Number(r.column_count || 0),
-    columns: (r.columns_json as ColumnProfile[]) || [],
-    quality: (r.quality_json as DatasetQuality) || {
+    columns: (r.columns_json as ColumnProfile[]) || (r.columns as ColumnProfile[]) || [],
+    quality: (r.quality_json as DatasetQuality) || (r.quality as DatasetQuality) || {
       completeness_score: 100,
       total_missing_cells: 0,
       duplicate_rows: 0,
@@ -122,7 +122,7 @@ function mapDatasetRow(r: Record<string, unknown>): DatasetMetadata {
       warnings: [],
       suggestions: [],
     },
-    cleaning_history: (r.cleaning_history_json as CleaningEvent[]) || [],
+    cleaning_history: (r.cleaning_history_json as CleaningEvent[]) || (r.cleaning_history as CleaningEvent[]) || [],
     created_at: String(r.created_at),
     updated_at: String(r.updated_at),
   };
@@ -308,6 +308,85 @@ export const dataStore = {
     return {
       message: `If an account exists for ${cleanEmail}, a password reset link has been sent to your inbox.`,
     };
+  },
+
+  async verifyRecoverySession(params: {
+    accessToken?: string | null;
+    refreshToken?: string | null;
+    tokenHash?: string | null;
+    code?: string | null;
+  }): Promise<{ access_token: string; refresh_token?: string }> {
+    const { accessToken, refreshToken, tokenHash, code } = params;
+    if (!isSupabaseConfigured) {
+      if (accessToken || tokenHash || code) {
+        return { access_token: accessToken || 'local-recovery-token', refresh_token: refreshToken || undefined };
+      }
+      throw new DataStoreError(400, 'Invalid or expired password recovery link.');
+    }
+    const sb = getSupabaseClient();
+    if (tokenHash) {
+      const { data, error } = await sb.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
+      if (error || !data.session) {
+        throw new DataStoreError(401, error?.message || 'Password recovery link is invalid or has expired.');
+      }
+      return {
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+      };
+    }
+    if (code) {
+      const { data, error } = await sb.auth.exchangeCodeForSession(code);
+      if (error || !data.session) {
+        throw new DataStoreError(401, error?.message || 'Password recovery link is invalid or has expired.');
+      }
+      return {
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+      };
+    }
+    if (accessToken && refreshToken) {
+      const { data, error } = await sb.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+      if (error || !data.session) {
+        throw new DataStoreError(401, error?.message || 'Password recovery session is invalid or expired.');
+      }
+      return {
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+      };
+    }
+    if (accessToken) {
+      const { data, error } = await sb.auth.getUser(accessToken);
+      if (error || !data.user) {
+        throw new DataStoreError(401, error?.message || 'Password recovery link is invalid or has expired.');
+      }
+      return { access_token: accessToken, refresh_token: refreshToken || undefined };
+    }
+    throw new DataStoreError(400, 'No password recovery token found in the link.');
+  },
+
+  async updateRecoveredPassword(
+    accessToken: string,
+    refreshToken: string | undefined,
+    newPassword: string
+  ): Promise<void> {
+    if (!newPassword || newPassword.length < 8) {
+      throw new DataStoreError(400, 'New password must be at least 8 characters.');
+    }
+    if (!isSupabaseConfigured) {
+      return;
+    }
+    const sb = getSupabaseClient(accessToken);
+    if (refreshToken) {
+      await sb.auth.setSession({ access_token: accessToken, refresh_token: refreshToken }).catch(() => {});
+    }
+    const { error } = await sb.auth.updateUser({ password: newPassword });
+    if (error) {
+      throw new DataStoreError(400, error.message || 'Unable to update password. Please request a fresh recovery link.');
+    }
+    await sb.auth.signOut().catch(() => {});
   },
 
   async ensureProfile(

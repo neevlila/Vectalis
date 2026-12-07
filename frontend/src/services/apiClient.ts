@@ -284,6 +284,33 @@ export const api = {
     }
   },
 
+  verifyRecoverySession: async (params: {
+    accessToken?: string | null;
+    refreshToken?: string | null;
+    tokenHash?: string | null;
+    code?: string | null;
+  }) => {
+    try {
+      return await dataStore.verifyRecoverySession(params);
+    } catch (err) {
+      if (err instanceof DataStoreError) throw new ApiError(err.status, err.message);
+      throw err;
+    }
+  },
+
+  updateRecoveredPassword: async (
+    accessToken: string,
+    refreshToken: string | undefined,
+    newPassword: string
+  ) => {
+    try {
+      return await dataStore.updateRecoveredPassword(accessToken, refreshToken, newPassword);
+    } catch (err) {
+      if (err instanceof DataStoreError) throw new ApiError(err.status, err.message);
+      throw err;
+    }
+  },
+
   logout: async () => ({ status: 'logged_out' }),
 
   getMe: () => withSession((token) => dataStore.getMe(token)),
