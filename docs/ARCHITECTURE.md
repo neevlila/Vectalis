@@ -7,7 +7,7 @@ VECTALIS runs on a **frontend-first serverless architecture** deployed as a sing
 Browser (React 19 + Vite SPA)
  ├── UI & State: React Query, ECharts, Tailwind CSS (light/dark tokens)
  ├── Off-Thread Worker: frontend/src/workers/analytics.worker.ts
- │    ├── Ingestion: PapaParse (CSV), SheetJS (XLSX), JSON + magic-byte checks
+ │    ├── Ingestion: PapaParse (CSV), ExcelJS (XLSX), JSON + magic-byte checks
  │    ├── Profiling & Quality: descriptive stats, completeness, duplicates
  │    └── SQL Engine: @duckdb/duckdb-wasm -> Apache Parquet + SQL aggregations
  ├── Persistence Client: frontend/src/services/dataStore.ts
@@ -22,4 +22,4 @@ Browser (React 19 + Vite SPA)
 ## 2. Separation of Responsibilities
 - **AI Plans, Browser Computes:** Serverless AI endpoints (`/api/v1/ai/dashboard`, `/api/v1/ai/ask`) inspect column metadata, sample statistics, and user prompts via Gemini / NVIDIA NIM (with deterministic fallback) to return Zod-validated structural JSON specifications. All KPI calculations, filters, time-series buckets (`strftime(DATE_TRUNC(...))`), medians, correlations, histograms, and scatter coordinates execute deterministically inside the browser's DuckDB-WASM Web Worker (`frontend/src/engines/analyticsEngine.ts`).
 - **Private Credentials Server-Side Only:** `GEMINI_API_KEY`, `NVIDIA_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `GOOGLE_OAUTH_CLIENT_SECRET` never ship in `frontend/dist`.
-- **Decommissioned Infrastructure:** Legacy `backend/` (`render.yaml`) remains preserved solely as a temporary rollback reference and is unused by production (`https://vectalis.vercel.app/`). Obsolete Cloudflare build config (`wrangler.jsonc`, `workers/`) has been removed.
+- **Clean Serverless Architecture:** Legacy `backend/` (Python FastAPI), `render.yaml`, `frontend/vercel.json`, `wrangler.jsonc`, and `workers/` have been removed from the repository; production runs strictly on Vercel + browser DuckDB-WASM + Supabase (`https://vectalis.vercel.app/`).

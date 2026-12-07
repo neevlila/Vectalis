@@ -22,7 +22,7 @@ const BASE_URL =
 const TOKEN_STORAGE_KEY = 'nexus_bi_token';
 const REFRESH_TOKEN_STORAGE_KEY = 'nexus_bi_refresh_token';
 
-export class ApiError extends Error {
+class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
     super(message);
@@ -42,7 +42,7 @@ export function setStoredToken(token: string | null): void {
   }
 }
 
-export function getStoredRefreshToken(): string | null {
+function getStoredRefreshToken(): string | null {
   return localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
 }
 

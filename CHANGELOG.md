@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.0.1-cleanup] — 2026-12-08 — Repository Cleanup & Dead Code Elimination
+- Removed obsolete Python FastAPI backend (`backend/`, 60 files / 10,405 lines), `render.yaml`, and redundant `frontend/vercel.json` (analytical parity & scale tests live natively in `frontend/src/__tests__/`).
+- Removed unused frontend dependency `class-variance-authority` and tightened internal-only exports (`filterTableRows`, `ApiError`, `getStoredRefreshToken`, `guessValueFormat`).
+- Synchronized `README.md` and `docs/ARCHITECTURE.md` to match the final cleaned repository layout.
+
 ## [2.0.0] — 2026-12-08 — Browser-Native Intelligence
 
 ### Architecture & Infrastructure
