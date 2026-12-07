@@ -69,6 +69,14 @@ jobs:
           curl -fsS http://127.0.0.1:4173/robots.txt | grep -q "Disallow: /workspace"
           curl -fsS http://127.0.0.1:4173/sitemap.xml | grep -q "<urlset"
 
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:4173/fonts/inter-latin.woff2')" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:4173/fonts/plus-jakarta-sans-latin.woff2')" = "200"
+
+          if grep -qE "fonts\.googleapis\.com|fonts\.gstatic\.com" frontend/dist/index.html; then
+            echo "External Google Fonts reference detected in dist/index.html"
+            exit 1
+          fi
+
           WASM_PATH=$(ls frontend/dist/assets/duckdb-eh-*.wasm | head -n 1 | xargs basename)
           WORKER_PATH=$(ls frontend/dist/assets/analytics.worker-*.js | head -n 1 | xargs basename)
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:4173/assets/${WASM_PATH}")" = "200"
@@ -84,16 +92,59 @@ jobs:
             const browser = await chromium.launch({ headless: true });
             const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
             const pageErrors = [];
+            const requestedUrls = [];
             page.on('pageerror', (err) => pageErrors.push(err.message));
-            await page.goto('http://127.0.0.1:4173/', { waitUntil: 'domcontentloaded' });
+            page.on('request', (req) => requestedUrls.push(req.url()));
+            await page.goto('http://127.0.0.1:4173/', { waitUntil: 'networkidle' });
             const h1 = await page.locator('h1').first().textContent();
             const skipHref = await page.locator('a.skip-link').getAttribute('href');
+            const landingForbidden = requestedUrls.filter((u) =>
+              u.includes('fonts.googleapis.com') ||
+              u.includes('fonts.gstatic.com') ||
+              u.includes('/api/v1/system/capabilities')
+            );
             await page.goto('http://127.0.0.1:4173/auth', { waitUntil: 'domcontentloaded' });
+            await page.getByRole('button', { name: /Sign in to Workspace/i }).waitFor({ state: 'visible', timeout: 10000 });
             const signInBtn = await page.getByRole('button', { name: /Sign in to Workspace/i }).isVisible();
             await browser.close();
-            if (!h1 || !skipHref || !signInBtn || pageErrors.length > 0) {
-              console.error({ h1, skipHref, signInBtn, pageErrors });
+            if (!h1 || !skipHref || !signInBtn || pageErrors.length > 0 || landingForbidden.length > 0) {
+              console.error({ h1, skipHref, signInBtn, pageErrors, landingForbidden });
               process.exit(1);
             }
             console.log('Browser smoke passed:', { h1, skipHref, signInBtn });
           "
+
+  lighthouse:
+    name: Lighthouse Mobile Performance Budget
+    runs-on: ubuntu-24.04
+    needs: verify
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      - name: Install frontend dependencies cleanly
+        run: npm --prefix frontend ci
+
+      - name: Build production bundle
+        run: npm --prefix frontend run build
+
+      - name: Run Lighthouse CI (3 mobile runs median)
+        run: npx --yes @lhci/cli@0.14.0 autorun --config=.github/lighthouserc.json
+
+      - name: Upload Lighthouse CI report
+        if: always()
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4
+        with:
+          name: lighthouse-ci-report
+          path: .lighthouseci

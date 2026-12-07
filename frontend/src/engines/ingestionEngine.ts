@@ -17,8 +17,9 @@ import {
   roundTo,
 } from './tableTypes';
 
-export const DEFAULT_MAX_UPLOAD_MB = 10;
-export const DEFAULT_MAX_DATASET_ROWS = 100_000;
+import { DEFAULT_MAX_DATASET_ROWS, DEFAULT_MAX_UPLOAD_MB } from './constants';
+
+export { DEFAULT_MAX_DATASET_ROWS, DEFAULT_MAX_UPLOAD_MB };
 
 const NULL_TOKENS = new Set(['', 'na', 'n/a', 'nan', 'null', 'none', 'nil', 'undefined']);
 const BOOL_TRUE = new Set(['true', 'yes']);

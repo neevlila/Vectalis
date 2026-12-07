@@ -1,0 +1,2 @@
+export const DEFAULT_MAX_UPLOAD_MB = 10;
+export const DEFAULT_MAX_DATASET_ROWS = 100_000;

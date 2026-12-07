@@ -1,5 +1,10 @@
-import { dataStore, DataStoreError } from '@/services/dataStore';
-import { isSupabaseConfigured } from '@/services/supabaseClient';
+import { isSupabaseConfigured } from '@/services/supabaseConfig';
+import {
+  getStoredRefreshToken,
+  getStoredToken,
+  setStoredRefreshToken,
+  setStoredToken,
+} from '@/services/tokenStorage';
 import type {
   AskAIResponse,
   AuthResponse,
@@ -19,8 +24,7 @@ const BASE_URL =
     ? rawEnvBase
     : '';
 
-const TOKEN_STORAGE_KEY = 'nexus_bi_token';
-const REFRESH_TOKEN_STORAGE_KEY = 'nexus_bi_refresh_token';
+export { getStoredToken, setStoredRefreshToken, setStoredToken };
 
 class ApiError extends Error {
   status: number;
@@ -30,28 +34,28 @@ class ApiError extends Error {
   }
 }
 
-export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_STORAGE_KEY);
+async function loadDataStore() {
+  return import('@/services/dataStore');
 }
 
-export function setStoredToken(token: string | null): void {
-  if (token) {
-    localStorage.setItem(TOKEN_STORAGE_KEY, token);
-  } else {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
-  }
-}
+const CAPABILITIES_CACHE_TTL_MS = 5 * 60 * 1000;
+let capabilitiesCache: { value: SystemCapabilities; expiresAt: number } | null = null;
+let capabilitiesInFlight: Promise<SystemCapabilities> | null = null;
 
-function getStoredRefreshToken(): string | null {
-  return localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
-}
-
-export function setStoredRefreshToken(token: string | null): void {
-  if (token) {
-    localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, token);
-  } else {
-    localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
-  }
+function buildCapabilitiesFallback(): SystemCapabilities {
+  return {
+    ai_primary_provider: 'gemini',
+    ai_fallback_provider: 'nvidia_bolt',
+    ai_fallback_enabled: false,
+    gemini_enabled: false,
+    gemini_model: 'deterministic_fallback',
+    nvidia_rerank_enabled: false,
+    google_oauth_enabled: false,
+    storage_mode: isSupabaseConfigured ? 'supabase' : 'local_browser_idb',
+    worker_enabled: false,
+    max_upload_size_mb: 10,
+    max_dataset_rows: 100000,
+  };
 }
 
 let pendingRefresh: Promise<string | null> | null = null;
@@ -62,6 +66,7 @@ async function tryRefreshSession(): Promise<string | null> {
   if (!pendingRefresh) {
     pendingRefresh = (async () => {
       try {
+        const { dataStore } = await loadDataStore();
         const res = await dataStore.refreshSession(refresh);
         if (res.access_token) {
           setStoredToken(res.access_token);
@@ -81,18 +86,21 @@ async function tryRefreshSession(): Promise<string | null> {
   return pendingRefresh;
 }
 
-async function withSession<T>(fn: (token: string) => Promise<T>): Promise<T> {
+async function withSession<T>(
+  fn: (token: string, ds: Awaited<ReturnType<typeof loadDataStore>>['dataStore']) => Promise<T>
+): Promise<T> {
   const token = getStoredToken();
   if (!token) {
     throw new ApiError(401, 'Authentication session required.');
   }
+  const { dataStore, DataStoreError } = await loadDataStore();
   try {
-    return await fn(token);
+    return await fn(token, dataStore);
   } catch (err) {
     if (err instanceof DataStoreError && err.status === 401) {
       const refreshed = await tryRefreshSession();
       if (refreshed) {
-        return fn(refreshed).catch((retryErr) => {
+        return fn(refreshed, dataStore).catch((retryErr) => {
           if (retryErr instanceof DataStoreError) {
             throw new ApiError(retryErr.status, retryErr.message);
           }
@@ -100,6 +108,20 @@ async function withSession<T>(fn: (token: string) => Promise<T>): Promise<T> {
         });
       }
     }
+    if (err instanceof DataStoreError) {
+      throw new ApiError(err.status, err.message);
+    }
+    throw err;
+  }
+}
+
+async function withDataStore<T>(
+  fn: (ds: Awaited<ReturnType<typeof loadDataStore>>['dataStore']) => Promise<T>
+): Promise<T> {
+  const { dataStore, DataStoreError } = await loadDataStore();
+  try {
+    return await fn(dataStore);
+  } catch (err) {
     if (err instanceof DataStoreError) {
       throw new ApiError(err.status, err.message);
     }
@@ -224,45 +246,37 @@ function buildLocalFallbackSpec(
 }
 
 export const api = {
-  // System (Vercel serverless capabilities with graceful offline fallback)
+  // System (Vercel serverless capabilities with deduplication, bounded TTL cache, and offline fallback)
   getCapabilities: async (): Promise<SystemCapabilities> => {
-    try {
-      return await serverlessRequest<SystemCapabilities>('/api/v1/system/capabilities');
-    } catch {
-      return {
-        ai_primary_provider: 'gemini',
-        ai_fallback_provider: 'nvidia_bolt',
-        ai_fallback_enabled: false,
-        gemini_enabled: false,
-        gemini_model: 'deterministic_fallback',
-        nvidia_rerank_enabled: false,
-        google_oauth_enabled: false,
-        storage_mode: isSupabaseConfigured ? 'supabase' : 'local_browser_idb',
-        worker_enabled: false,
-        max_upload_size_mb: 10,
-        max_dataset_rows: 100000,
-      };
+    const canUseCache = import.meta.env.MODE !== 'test';
+    if (canUseCache && capabilitiesCache && Date.now() < capabilitiesCache.expiresAt) {
+      return capabilitiesCache.value;
     }
+    if (capabilitiesInFlight) {
+      return capabilitiesInFlight;
+    }
+    capabilitiesInFlight = (async () => {
+      try {
+        const res = await serverlessRequest<SystemCapabilities>('/api/v1/system/capabilities');
+        if (canUseCache) {
+          capabilitiesCache = { value: res, expiresAt: Date.now() + CAPABILITIES_CACHE_TTL_MS };
+        }
+        return res;
+      } catch {
+        return buildCapabilitiesFallback();
+      } finally {
+        capabilitiesInFlight = null;
+      }
+    })();
+    return capabilitiesInFlight;
   },
 
   // Auth (Direct Supabase Auth + Vercel OAuth routes)
-  signup: async (email: string, password: string, full_name: string): Promise<AuthResponse> => {
-    try {
-      return await dataStore.signup(email, password, full_name);
-    } catch (err) {
-      if (err instanceof DataStoreError) throw new ApiError(err.status, err.message);
-      throw err;
-    }
-  },
+  signup: (email: string, password: string, full_name: string): Promise<AuthResponse> =>
+    withDataStore((ds) => ds.signup(email, password, full_name)),
 
-  login: async (email: string, password: string): Promise<AuthResponse> => {
-    try {
-      return await dataStore.login(email, password);
-    } catch (err) {
-      if (err instanceof DataStoreError) throw new ApiError(err.status, err.message);
-      throw err;
-    }
-  },
+  login: (email: string, password: string): Promise<AuthResponse> =>
+    withDataStore((ds) => ds.login(email, password)),
 
   getGoogleAuthUrl: () =>
     serverlessRequest<{ auth_url: string }>(
@@ -275,55 +289,35 @@ export const api = {
       body: JSON.stringify({ access_token }),
     }),
 
-  requestPasswordReset: async (email: string) => {
-    try {
-      return await dataStore.requestPasswordReset(email);
-    } catch (err) {
-      if (err instanceof DataStoreError) throw new ApiError(err.status, err.message);
-      throw err;
-    }
-  },
+  requestPasswordReset: (email: string) =>
+    withDataStore((ds) => ds.requestPasswordReset(email)),
 
-  verifyRecoverySession: async (params: {
+  verifyRecoverySession: (params: {
     accessToken?: string | null;
     refreshToken?: string | null;
     tokenHash?: string | null;
     code?: string | null;
-  }) => {
-    try {
-      return await dataStore.verifyRecoverySession(params);
-    } catch (err) {
-      if (err instanceof DataStoreError) throw new ApiError(err.status, err.message);
-      throw err;
-    }
-  },
+  }) => withDataStore((ds) => ds.verifyRecoverySession(params)),
 
-  updateRecoveredPassword: async (
+  updateRecoveredPassword: (
     accessToken: string,
     refreshToken: string | undefined,
     newPassword: string
-  ) => {
-    try {
-      return await dataStore.updateRecoveredPassword(accessToken, refreshToken, newPassword);
-    } catch (err) {
-      if (err instanceof DataStoreError) throw new ApiError(err.status, err.message);
-      throw err;
-    }
-  },
+  ) => withDataStore((ds) => ds.updateRecoveredPassword(accessToken, refreshToken, newPassword)),
 
   logout: async () => ({ status: 'logged_out' }),
 
-  getMe: () => withSession((token) => dataStore.getMe(token)),
+  getMe: () => withSession((token, ds) => ds.getMe(token)),
 
   updateMe: (payload: {
     full_name?: string;
     theme?: 'dark' | 'light';
     allow_dataset_deletion?: boolean;
-  }) => withSession((token) => dataStore.updateMe(token, payload)),
+  }) => withSession((token, ds) => ds.updateMe(token, payload)),
 
   // Datasets (Web Worker + Direct Supabase Storage/DB)
   listDatasets: (search = '', sort = 'newest', _signal?: AbortSignal) =>
-    withSession((token) => dataStore.listDatasets(token, search, sort)),
+    withSession((token, ds) => ds.listDatasets(token, search, sort)),
 
   uploadDataset: (
     file: File,
@@ -331,7 +325,7 @@ export const api = {
     onProgress?: (pct: number) => void,
     onStage?: (stage: string) => void
   ) =>
-    withSession((token) => dataStore.uploadDataset(token, file, name, onProgress, onStage)),
+    withSession((token, ds) => ds.uploadDataset(token, file, name, onProgress, onStage)),
 
   startUploadJob: async (
     file: File,
@@ -354,33 +348,33 @@ export const api = {
   },
 
   getDataset: (id: string, _signal?: AbortSignal) =>
-    withSession((token) => dataStore.getDataset(token, id)),
+    withSession((token, ds) => ds.getDataset(token, id)),
 
   previewDataset: (id: string, page = 1, pageSize = 25, signal?: AbortSignal) =>
-    withSession((token) => dataStore.previewDataset(token, id, page, pageSize, signal)),
+    withSession((token, ds) => ds.previewDataset(token, id, page, pageSize, signal)),
 
   cleanDataset: (id: string, action: string, column?: string | null) =>
-    withSession((token) => dataStore.cleanDataset(token, id, action, column)),
+    withSession((token, ds) => ds.cleanDataset(token, id, action, column)),
 
   getDatasetInsights: (id: string) =>
-    withSession((token) => dataStore.getDatasetInsights(token, id)),
+    withSession((token, ds) => ds.getDatasetInsights(token, id)),
 
   getDatasetDependents: (id: string) =>
-    withSession((token) => dataStore.getDatasetDependents(token, id)),
+    withSession((token, ds) => ds.getDatasetDependents(token, id)),
 
   deleteDataset: (id: string) =>
-    withSession((token) => dataStore.deleteDataset(token, id)),
+    withSession((token, ds) => ds.deleteDataset(token, id)),
 
   // Dashboards (Vercel AI Planning + Browser DuckDB-WASM Compute + Direct Supabase Persistence)
   listDashboards: (search = '', _signal?: AbortSignal) =>
-    withSession((token) => dataStore.listDashboards(token, search)),
+    withSession((token, ds) => ds.listDashboards(token, search)),
 
   generateDashboard: async (
     dataset_id: string,
     prompt: string
   ): Promise<DashboardWithDataResponse> =>
-    withSession(async (token) => {
-      const ds = await dataStore.getDataset(token, dataset_id);
+    withSession(async (token, dsStore) => {
+      const ds = await dsStore.getDataset(token, dataset_id);
       let planned: { spec: DashboardSpec; ai_mode: string };
       try {
         planned = await serverlessRequest<{ spec: DashboardSpec; ai_mode: string }>(
@@ -404,7 +398,7 @@ export const api = {
           ai_mode: 'deterministic_fallback',
         };
       }
-      return dataStore.saveGeneratedDashboard(token, dataset_id, planned.spec, planned.ai_mode);
+      return dsStore.saveGeneratedDashboard(token, dataset_id, planned.spec, planned.ai_mode);
     }),
 
   startGenerateDashboardJob: async (
@@ -428,7 +422,7 @@ export const api = {
   },
 
   getDashboard: (id: string, signal?: AbortSignal) =>
-    withSession((token) => dataStore.getDashboard(token, id, signal)),
+    withSession((token, ds) => ds.getDashboard(token, id, signal)),
 
   queryDashboard: (
     id: string,
@@ -437,39 +431,39 @@ export const api = {
     date_to?: string | null,
     signal?: AbortSignal
   ) =>
-    withSession((token) =>
-      dataStore.queryDashboard(token, id, filters, date_from, date_to, signal)
+    withSession((token, ds) =>
+      ds.queryDashboard(token, id, filters, date_from, date_to, signal)
     ),
 
   updateDashboard: (
     id: string,
     payload: { title?: string; description?: string; spec?: DashboardSpec; change_summary?: string }
-  ) => withSession((token) => dataStore.updateDashboard(token, id, payload)),
+  ) => withSession((token, ds) => ds.updateDashboard(token, id, payload)),
 
   duplicateDashboard: (id: string) =>
-    withSession((token) => dataStore.duplicateDashboard(token, id)),
+    withSession((token, ds) => ds.duplicateDashboard(token, id)),
 
   listDashboardVersions: (id: string) =>
-    withSession((token) => dataStore.listDashboardVersions(token, id)),
+    withSession((token, ds) => ds.listDashboardVersions(token, id)),
 
   deleteDashboard: (id: string) =>
-    withSession((token) => dataStore.deleteDashboard(token, id)),
+    withSession((token, ds) => ds.deleteDashboard(token, id)),
 
   // AI (Vercel Serverless AI + Supabase Conversation History)
   getTelemetry: () => serverlessRequest<TelemetrySummary>('/api/v1/ai/telemetry'),
 
   getConversation: (dashboardId: string) =>
-    withSession((token) => dataStore.getConversation(token, dashboardId)),
+    withSession((token, ds) => ds.getConversation(token, dashboardId)),
 
   askAI: (dashboard_id: string, question: string): Promise<AskAIResponse> =>
-    withSession(async (token) => {
+    withSession(async (token, dsStore) => {
       const [{ dashboard, data }, history] = await Promise.all([
-        dataStore.getDashboard(token, dashboard_id),
-        dataStore.getConversation(token, dashboard_id),
+        dsStore.getDashboard(token, dashboard_id),
+        dsStore.getConversation(token, dashboard_id),
       ]);
       const [dsMeta, insights] = await Promise.all([
-        dataStore.getDataset(token, dashboard.dataset_id),
-        dataStore.getDatasetInsights(token, dashboard.dataset_id),
+        dsStore.getDataset(token, dashboard.dataset_id),
+        dsStore.getDatasetInsights(token, dashboard.dataset_id),
       ]);
 
       let aiResult: Omit<AskAIResponse, 'messages' | 'updated_data'>;
@@ -524,7 +518,7 @@ export const api = {
         };
       }
 
-      return dataStore.persistConversationAndApplyAiResult({
+      return dsStore.persistConversationAndApplyAiResult({
         token,
         dashboardId: dashboard_id,
         question,
@@ -534,10 +528,10 @@ export const api = {
 
   // Reports (Browser-side lazy jsPDF / ExcelJS / CSV + Direct Supabase Storage)
   listReports: (_signal?: AbortSignal) =>
-    withSession((token) => dataStore.listReports(token)),
+    withSession((token, ds) => ds.listReports(token)),
 
   exportReport: (dashboard_id: string, export_format: 'pdf' | 'xlsx' | 'csv', title?: string) =>
-    withSession((token) => dataStore.exportReport(token, dashboard_id, export_format, title)),
+    withSession((token, ds) => ds.exportReport(token, dashboard_id, export_format, title)),
 
   startExportReportJob: async (
     dashboard_id: string,
@@ -561,7 +555,7 @@ export const api = {
   },
 
   downloadReportBlob: (reportId: string, filename: string) =>
-    withSession((token) => dataStore.downloadReportBlob(token, reportId, filename)),
+    withSession((token, ds) => ds.downloadReportBlob(token, reportId, filename)),
 
   getJob: async (jobId: string, _signal?: AbortSignal): Promise<JobRecord> => ({
     id: jobId,
@@ -576,7 +570,7 @@ export const api = {
   }),
 
   deleteReport: (id: string) =>
-    withSession((token) => dataStore.deleteReport(token, id)),
+    withSession((token, ds) => ds.deleteReport(token, id)),
 };
 
 export type { ComputedDashboardPayload };
