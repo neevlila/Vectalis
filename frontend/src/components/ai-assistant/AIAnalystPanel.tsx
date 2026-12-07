@@ -40,14 +40,16 @@ export function AIAnalystPanel({
   return (
     <div className="liquid-glass flex min-h-[380px] max-h-[80dvh] flex-col overflow-hidden rounded-xl sm:min-h-[480px] xl:h-[calc(100dvh-7rem)] xl:max-h-[760px]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--glass-border)] px-3.5 py-3 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <VectalisMark className="h-8 w-8 shrink-0" />
-          <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold">VECTALIS Analyst</h2>
-            <p className="truncate text-[11px] text-[var(--text-muted)]">Grounded Q&A & conversational edits</p>
+          <div className="min-w-0 flex-1">
+            <h2 className="break-words text-sm font-semibold leading-snug">VECTALIS Analyst</h2>
+            <p className="break-words text-[11px] leading-snug text-[var(--text-muted)]">
+              Grounded Q&amp;A &amp; conversational edits
+            </p>
           </div>
         </div>
-        <Badge tone="ai">
+        <Badge tone="ai" className="shrink-0">
           <Sparkles className="h-3 w-3" />
           {aiMode === 'gemini'
             ? 'Gemini'

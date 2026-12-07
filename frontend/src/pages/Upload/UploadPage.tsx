@@ -190,7 +190,7 @@ export function UploadPage() {
               label: item.name,
               description: `${item.row_count.toLocaleString()} rows • ${item.file_format.toUpperCase()}`,
             }))}
-            className="min-w-[220px]"
+            className="w-full sm:w-auto sm:min-w-[220px] sm:max-w-[360px]"
           />
         )}
       </div>
