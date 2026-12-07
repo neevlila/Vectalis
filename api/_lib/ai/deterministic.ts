@@ -5,7 +5,7 @@ import type {
   StructuredDashboardPlan,
 } from './types.js';
 
-export function guessValueFormat(colName: string): 'number' | 'currency' | 'percent' {
+function guessValueFormat(colName: string): 'number' | 'currency' | 'percent' {
   const n = colName.toLowerCase();
   if (/(rate|pct|percent|margin|ratio|share)/.test(n)) return 'percent';
   if (/(rev|revenue|sales|profit|cost|price|amount|budget|income|spend|usd|value|mrr|arr)/.test(n)) {

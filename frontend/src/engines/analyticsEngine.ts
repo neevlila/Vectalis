@@ -315,7 +315,7 @@ function buildWhereClause(
   };
 }
 
-export function filterTableRows(
+function filterTableRows(
   rows: TableRow[],
   columns: ColumnProfile[],
   filters: DashboardFilterSpec[],
