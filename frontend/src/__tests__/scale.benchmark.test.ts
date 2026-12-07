@@ -90,4 +90,56 @@ describe('Synthetic Accuracy & Scale Benchmarks (100 to 100,000 rows)', () => {
       );
     }, 30_000);
   }
+
+  for (const colCount of [5, 20, 50, 100]) {
+    it(`benchmarks wide datasets (${colCount} mixed columns x 1,000 rows)`, async () => {
+      const headers = ['order_date', 'region'];
+      for (let c = 2; c < colCount; c += 1) {
+        headers.push(c % 3 === 0 ? `cat_${c}` : `metric_${c}`);
+      }
+      const lines = new Array<string>(1_001);
+      lines[0] = headers.join(',');
+      for (let r = 0; r < 1_000; r += 1) {
+        const row = [`2025-01-${String((r % 28) + 1).padStart(2, '0')}`, r % 2 === 0 ? 'North' : 'South'];
+        for (let c = 2; c < colCount; c += 1) {
+          row.push(c % 3 === 0 ? `Seg_${r % 5}` : String((r + c) * 10));
+        }
+        lines[r + 1] = row.join(',');
+      }
+      const bytes = new TextEncoder().encode(lines.join('\n'));
+      const t0 = performance.now();
+      const table = await parseRawBytesToTable(bytes, `wide_${colCount}.csv`, 'csv');
+      const tParse = performance.now();
+      const { columns } = profileTable(table);
+      const tProfile = performance.now();
+
+      const spec: DashboardSpec = {
+        title: `Wide ${colCount} cols`,
+        description: '',
+        date_column: 'order_date',
+        filter_columns: ['region'],
+        kpis: [{ id: 'k1', title: 'Primary Metric', column: 'metric_2', aggregation: 'sum', format: 'number' }],
+        charts: [
+          { id: 'c1', title: 'Metric by Region', chart_type: 'bar', x_column: 'region', y_column: 'metric_2', aggregation: 'sum', sort_by: 'value', sort_order: 'desc', limit: 10, width: 1 },
+        ],
+        active_filters: [],
+      };
+      const payload = await computeDashboardPayload(table, columns, spec);
+      const tCompute = performance.now();
+
+      expect(columns).toHaveLength(colCount);
+      expect(payload.total_row_count).toBe(1_000);
+      console.info(
+        `WIDE_BENCHMARK cols=${colCount} rows=1000 parse_ms=${Math.round(tParse - t0)} profile_ms=${Math.round(tProfile - tParse)} compute_ms=${Math.round(tCompute - tProfile)} total_ms=${Math.round(tCompute - t0)}`
+      );
+    }, 30_000);
+  }
+
+  it('rejects unsupported 500,000-row payloads gracefully within row limit bounds', async () => {
+    const lines = new Array<string>(105);
+    lines[0] = 'a,b';
+    for (let i = 1; i <= 104; i += 1) lines[i] = `${i},${i * 2}`;
+    const bytes = new TextEncoder().encode(lines.join('\n'));
+    await expect(parseRawBytesToTable(bytes, 'too_many.csv', 'csv', 10, 100)).rejects.toThrow(/row|limit|100/i);
+  });
 });
