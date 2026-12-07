@@ -17,7 +17,7 @@ concurrency:
 jobs:
   verify:
     name: Typecheck, Build, Tests & Security
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     steps:
@@ -75,7 +75,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:4173/assets/${WORKER_PATH}")" = "200"
 
           mkdir -p /tmp/pw-smoke
-          npm --prefix /tmp/pw-smoke install --no-save playwright@1.51.1
+          npm --prefix /tmp/pw-smoke install --no-save playwright@1
           /tmp/pw-smoke/node_modules/.bin/playwright install chromium
           node --input-type=module -e "
             import { createRequire } from 'node:module';
