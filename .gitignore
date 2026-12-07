@@ -33,6 +33,8 @@ backend/storage/
 *.sqlite
 *.sqlite3
 .wrangler/
+.vercel/
+.dist-test/
 
 # Logs & OS
 *.log

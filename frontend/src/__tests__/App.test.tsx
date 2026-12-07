@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App, { queryClient } from '@/App';
+import { dataStore } from '@/services/dataStore';
 import {
   AIDashboardLoader,
   AIThinkingIndicator,
@@ -231,66 +232,77 @@ describe('VECTALIS Frontend', () => {
       executive_summary: 'Total Revenue: $4,600.00.',
     };
 
+    vi.spyOn(dataStore, 'getMe').mockResolvedValue({
+      id: 'u1',
+      email: 'alice@example.com',
+      full_name: 'Alice',
+      theme: 'dark',
+      allow_dataset_deletion: true,
+      created_at: new Date().toISOString(),
+    });
+    vi.spyOn(dataStore, 'listDatasets').mockResolvedValue([]);
+    vi.spyOn(dataStore, 'getDataset').mockResolvedValue({
+      id: 'ds1',
+      user_id: 'u1',
+      name: 'Sales CSV',
+      original_filename: 'sales.csv',
+      file_format: 'csv',
+      file_size_bytes: 1024,
+      row_count: 4,
+      column_count: 2,
+      columns: [],
+      quality: { completeness_score: 100, total_missing_cells: 0, duplicate_rows: 0, numeric_columns: 1, categorical_columns: 1, datetime_columns: 0, boolean_columns: 0, warnings: [], suggestions: [] },
+      cleaning_history: [],
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    vi.spyOn(dataStore, 'getDatasetInsights').mockResolvedValue({
+      dataset_id: 'ds1',
+      key_findings: [],
+      outliers: [],
+      correlations: [],
+      period_comparisons: [],
+      reranked_by_nvidia: false,
+    });
+    vi.spyOn(dataStore, 'listDashboards').mockResolvedValue([
+      {
+        id: 'd1',
+        user_id: 'u1',
+        dataset_id: 'ds1',
+        title: 'Revenue Insights',
+        description: 'Sales overview',
+        current_version: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        spec: mockDashSpec as never,
+      },
+    ]);
+    vi.spyOn(dataStore, 'getDashboard').mockResolvedValue({
+      dashboard: {
+        id: 'd1',
+        user_id: 'u1',
+        dataset_id: 'ds1',
+        title: 'Revenue Insights',
+        description: 'Sales overview',
+        current_version: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        spec: mockDashSpec as never,
+      },
+      data: mockPayload as never,
+      ai_mode: 'deterministic_fallback',
+    });
+    vi.spyOn(dataStore, 'getConversation').mockResolvedValue([]);
+    vi.spyOn(dataStore, 'persistConversationAndApplyAiResult').mockImplementation(async ({ question, aiResult }) => ({
+      ...aiResult,
+      updated_data: null,
+      messages: [
+        { id: 'm1', role: 'user', content: question, metadata: {}, created_at: new Date().toISOString() },
+        { id: 'm2', role: 'assistant', content: aiResult.answer, metadata: { dashboard_updated: false }, created_at: new Date().toISOString() },
+      ],
+    }));
+
     const fetchMock = vi.fn().mockImplementation((url: string) => {
-      if (url.includes('/api/v1/auth/me')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify({
-              id: 'u1',
-              email: 'alice@example.com',
-              full_name: 'Alice',
-              theme: 'dark',
-              created_at: new Date().toISOString(),
-            }),
-        });
-      }
-      if (url.includes('/api/v1/dashboards/d1')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify({
-              dashboard: {
-                id: 'd1',
-                user_id: 'u1',
-                dataset_id: 'ds1',
-                title: 'Revenue Insights',
-                description: 'Sales overview',
-                current_version: 1,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-                spec: mockDashSpec,
-              },
-              data: mockPayload,
-              ai_mode: 'deterministic_fallback',
-            }),
-        });
-      }
-      if (url.includes('/api/v1/dashboards')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify([
-              {
-                id: 'd1',
-                user_id: 'u1',
-                dataset_id: 'ds1',
-                title: 'Revenue Insights',
-                description: 'Sales overview',
-                current_version: 1,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-                spec: mockDashSpec,
-              },
-            ]),
-        });
-      }
-      if (url.includes('/api/v1/ai/conversations/d1')) {
-        return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify([]) });
-      }
       if (url.includes('/api/v1/ai/ask')) {
         return Promise.resolve({
           ok: true,
@@ -303,27 +315,8 @@ describe('VECTALIS Frontend', () => {
               supporting_facts: [],
               ai_provider: 'deterministic_fallback',
               reranked_by_nvidia: false,
-              messages: [
-                {
-                  id: 'm1',
-                  role: 'user',
-                  content: 'What is my total revenue?',
-                  metadata: {},
-                  created_at: new Date().toISOString(),
-                },
-                {
-                  id: 'm2',
-                  role: 'assistant',
-                  content: 'Total Revenue is $4,600.00.',
-                  metadata: { dashboard_updated: false },
-                  created_at: new Date().toISOString(),
-                },
-              ],
             }),
         });
-      }
-      if (url.includes('/api/v1/datasets')) {
-        return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify([]) });
       }
       return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify({ gemini_enabled: false }) });
     });
@@ -348,190 +341,153 @@ describe('VECTALIS Frontend', () => {
 
   it('switches chart type to Scatter and Histogram without deleting the chart', async () => {
     localStorage.setItem('nexus_bi_token', 'fake-test-token');
-    let currentType = 'bar';
-    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-      if (url.includes('/api/v1/auth/me')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify({
-              id: 'u1',
-              email: 'alice@example.com',
-              full_name: 'Alice',
-              theme: 'dark',
-              allow_dataset_deletion: true,
-              created_at: new Date().toISOString(),
-            }),
-        });
-      }
-      if (url.includes('/api/v1/dashboards/d1') && init?.method === 'PATCH') {
-        const body = JSON.parse(String(init.body || '{}'));
-        currentType = body.spec.charts[0].chart_type;
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify({
-              dashboard: {
-                id: 'd1',
-                user_id: 'u1',
-                dataset_id: 'ds1',
-                title: 'Sales',
-                description: '',
-                current_version: 2,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-                spec: body.spec,
-              },
-              data: {
-                kpis: [],
-                charts: [
-                  {
-                    id: 'c1',
-                    title: 'Revenue Chart',
-                    chart_type: currentType,
-                    x_column: 'revenue',
-                    y_column: currentType === 'histogram' ? null : 'profit',
-                    aggregation: 'sum',
-                    width: 1,
-                    bins: 10,
-                    description: '',
-                    categories: currentType === 'histogram' ? ['100–200'] : [],
-                    series: [{ name: 'Data', data: currentType === 'scatter' ? [[100, 40]] : [5] }],
-                    rows: [],
-                    columns: [],
-                    total_points: 1,
-                  },
-                ],
-                filter_options: [],
-                filtered_row_count: 4,
-                total_row_count: 4,
-                executive_summary: '',
-              },
-              ai_mode: 'gemini',
-            }),
-        });
-      }
-      if (url.includes('/api/v1/dashboards/d1')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify({
-              dashboard: {
-                id: 'd1',
-                user_id: 'u1',
-                dataset_id: 'ds1',
-                title: 'Sales',
-                description: '',
-                current_version: 1,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-                spec: {
-                  title: 'Sales',
-                  description: '',
-                  filter_columns: [],
-                  kpis: [],
-                  charts: [
-                    {
-                      id: 'c1',
-                      title: 'Revenue Chart',
-                      chart_type: currentType,
-                      x_column: 'region',
-                      y_column: 'revenue',
-                      aggregation: 'sum',
-                      sort_by: 'value',
-                      sort_order: 'desc',
-                      limit: 10,
-                      width: 1,
-                    },
-                  ],
-                  active_filters: [],
-                },
-              },
-              data: {
-                kpis: [],
-                charts: [
-                  {
-                    id: 'c1',
-                    title: 'Revenue Chart',
-                    chart_type: 'bar',
-                    x_column: 'region',
-                    y_column: 'revenue',
-                    aggregation: 'sum',
-                    width: 1,
-                    description: '',
-                    categories: ['West'],
-                    series: [{ name: 'revenue', data: [1000] }],
-                    rows: [],
-                    columns: [],
-                    total_points: 1,
-                  },
-                ],
-                filter_options: [],
-                filtered_row_count: 4,
-                total_row_count: 4,
-                executive_summary: '',
-              },
-              ai_mode: 'gemini',
-            }),
-        });
-      }
-      if (url.includes('/api/v1/dashboards')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify([
-              {
-                id: 'd1',
-                user_id: 'u1',
-                dataset_id: 'ds1',
-                title: 'Sales',
-                description: '',
-                current_version: 1,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-                spec: { title: 'Sales', description: '', filter_columns: [], kpis: [], charts: [], active_filters: [] },
-              },
-            ]),
-        });
-      }
-      if (url.includes('/api/v1/datasets')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify([
-              {
-                id: 'ds1',
-                user_id: 'u1',
-                name: 'Sales CSV',
-                original_filename: 'sales.csv',
-                file_format: 'csv',
-                file_size_bytes: 1024,
-                row_count: 4,
-                column_count: 3,
-                columns: [
-                  { name: 'region', dtype: 'object', semantic_type: 'categorical', non_null_count: 4, null_count: 0, null_percentage: 0, unique_count: 2, sample_values: ['West'] },
-                  { name: 'revenue', dtype: 'float64', semantic_type: 'numeric', non_null_count: 4, null_count: 0, null_percentage: 0, unique_count: 4, sample_values: [100] },
-                  { name: 'profit', dtype: 'float64', semantic_type: 'numeric', non_null_count: 4, null_count: 0, null_percentage: 0, unique_count: 4, sample_values: [40] },
-                ],
-                quality: { completeness_score: 100, total_missing_cells: 0, duplicate_rows: 0, numeric_columns: 2, categorical_columns: 1, datetime_columns: 0, boolean_columns: 0, warnings: [], suggestions: [] },
-                cleaning_history: [],
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-              },
-            ]),
-        });
-      }
-      if (url.includes('/api/v1/ai/conversations/d1')) {
-        return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify([]) });
-      }
-      return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify({}) });
+    let currentType: 'bar' | 'scatter' | 'histogram' = 'bar';
+    vi.spyOn(dataStore, 'getMe').mockResolvedValue({
+      id: 'u1',
+      email: 'alice@example.com',
+      full_name: 'Alice',
+      theme: 'dark',
+      allow_dataset_deletion: true,
+      created_at: new Date().toISOString(),
     });
-    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(dataStore, 'getConversation').mockResolvedValue([]);
+    vi.spyOn(dataStore, 'listDatasets').mockResolvedValue([
+      {
+        id: 'ds1',
+        user_id: 'u1',
+        name: 'Sales CSV',
+        original_filename: 'sales.csv',
+        file_format: 'csv',
+        file_size_bytes: 1024,
+        row_count: 4,
+        column_count: 3,
+        columns: [
+          { name: 'region', dtype: 'object', semantic_type: 'categorical', non_null_count: 4, null_count: 0, null_percentage: 0, unique_count: 2, sample_values: ['West'] },
+          { name: 'revenue', dtype: 'float64', semantic_type: 'numeric', non_null_count: 4, null_count: 0, null_percentage: 0, unique_count: 4, sample_values: [100] },
+          { name: 'profit', dtype: 'float64', semantic_type: 'numeric', non_null_count: 4, null_count: 0, null_percentage: 0, unique_count: 4, sample_values: [40] },
+        ],
+        quality: { completeness_score: 100, total_missing_cells: 0, duplicate_rows: 0, numeric_columns: 2, categorical_columns: 1, datetime_columns: 0, boolean_columns: 0, warnings: [], suggestions: [] },
+        cleaning_history: [],
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    ]);
+    vi.spyOn(dataStore, 'listDashboards').mockResolvedValue([
+      {
+        id: 'd1',
+        user_id: 'u1',
+        dataset_id: 'ds1',
+        title: 'Sales',
+        description: '',
+        current_version: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        spec: { title: 'Sales', description: '', filter_columns: [], kpis: [], charts: [], active_filters: [] },
+      },
+    ]);
+    vi.spyOn(dataStore, 'getDashboard').mockResolvedValue({
+      dashboard: {
+        id: 'd1',
+        user_id: 'u1',
+        dataset_id: 'ds1',
+        title: 'Sales',
+        description: '',
+        current_version: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        spec: {
+          title: 'Sales',
+          description: '',
+          filter_columns: [],
+          kpis: [],
+          charts: [
+            {
+              id: 'c1',
+              title: 'Revenue Chart',
+              chart_type: currentType,
+              x_column: 'region',
+              y_column: 'revenue',
+              aggregation: 'sum',
+              sort_by: 'value',
+              sort_order: 'desc',
+              limit: 10,
+              width: 1,
+            },
+          ],
+          active_filters: [],
+        },
+      },
+      data: {
+        kpis: [],
+        charts: [
+          {
+            id: 'c1',
+            title: 'Revenue Chart',
+            chart_type: 'bar',
+            x_column: 'region',
+            y_column: 'revenue',
+            aggregation: 'sum',
+            width: 1,
+            description: '',
+            categories: ['West'],
+            series: [{ name: 'revenue', data: [1000] }],
+            rows: [],
+            columns: [],
+            total_points: 1,
+          },
+        ],
+        filter_options: [],
+        filtered_row_count: 4,
+        total_row_count: 4,
+        executive_summary: '',
+      },
+      ai_mode: 'gemini',
+    });
+    vi.spyOn(dataStore, 'updateDashboard').mockImplementation(async (_tok, _id, patch) => {
+      const nextChart = patch.spec!.charts[0];
+      currentType = nextChart.chart_type as 'bar' | 'scatter' | 'histogram';
+      return {
+        dashboard: {
+          id: 'd1',
+          user_id: 'u1',
+          dataset_id: 'ds1',
+          title: 'Sales',
+          description: '',
+          current_version: 2,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          spec: patch.spec!,
+        },
+        data: {
+          kpis: [],
+          charts: [
+            {
+              id: 'c1',
+              title: 'Revenue Chart',
+              chart_type: currentType,
+              x_column: 'revenue',
+              y_column: currentType === 'histogram' ? null : 'profit',
+              aggregation: 'sum',
+              width: 1,
+              bins: 10,
+              description: '',
+              categories: currentType === 'histogram' ? ['100–200'] : [],
+              series: [{ name: 'Data', data: currentType === 'scatter' ? [[100, 40]] : [5] }],
+              rows: [],
+              columns: [],
+              total_points: 1,
+            },
+          ],
+          filter_options: [],
+          filtered_row_count: 4,
+          total_row_count: 4,
+          executive_summary: '',
+        },
+        ai_mode: 'gemini',
+      };
+    });
+    const deleteSpy = vi.spyOn(dataStore, 'deleteDataset');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ gemini_enabled: false }) }));
 
     window.history.pushState({}, '', '/studio/d1');
     render(<App />);
@@ -542,7 +498,7 @@ describe('VECTALIS Frontend', () => {
 
     // Switch to Scatter
     await userEvent.click(screen.getByRole('combobox', { name: 'Chart type for Revenue Chart' }));
-    await userEvent.click(screen.getByRole('option', { name: 'Scatter' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Scatter' }));
 
     await waitFor(() => {
       expect(screen.getByText('Revenue Chart')).toBeInTheDocument();
@@ -551,116 +507,77 @@ describe('VECTALIS Frontend', () => {
 
     // Switch to Histogram
     await userEvent.click(screen.getByRole('combobox', { name: 'Chart type for Revenue Chart' }));
-    await userEvent.click(screen.getByRole('option', { name: 'Histogram' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Histogram' }));
 
     await waitFor(() => {
       expect(screen.getByText('Revenue Chart')).toBeInTheDocument();
       expect(screen.getByRole('combobox', { name: 'Bins for Revenue Chart' })).toBeInTheDocument();
     });
 
-    // Ensure zero DELETE requests were made
-    const deleteCalls = fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE');
-    expect(deleteCalls.length).toBe(0);
+    expect(deleteSpy).not.toHaveBeenCalled();
   });
 
   it('displays My Datasets and Dataset Management Permissions in Settings without AI Routing card', async () => {
     localStorage.setItem('nexus_bi_token', 'fake-test-token');
     let allowDeletion = true;
-    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-      if (url.includes('/api/v1/auth/me') && init?.method === 'PATCH') {
-        const body = JSON.parse(String(init.body || '{}'));
-        if (typeof body.allow_dataset_deletion === 'boolean') {
-          allowDeletion = body.allow_dataset_deletion;
-        }
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify({
-              id: 'u1',
-              email: 'alice@example.com',
-              full_name: 'Alice',
-              theme: 'dark',
-              allow_dataset_deletion: allowDeletion,
-              created_at: new Date().toISOString(),
-            }),
-        });
+    vi.spyOn(dataStore, 'getMe').mockImplementation(async () => ({
+      id: 'u1',
+      email: 'alice@example.com',
+      full_name: 'Alice',
+      theme: 'dark',
+      allow_dataset_deletion: allowDeletion,
+      created_at: new Date().toISOString(),
+    }));
+    vi.spyOn(dataStore, 'updateMe').mockImplementation(async (_tok, patch) => {
+      if (typeof patch.allow_dataset_deletion === 'boolean') {
+        allowDeletion = patch.allow_dataset_deletion;
       }
-      if (url.includes('/api/v1/auth/me')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify({
-              id: 'u1',
-              email: 'alice@example.com',
-              full_name: 'Alice',
-              theme: 'dark',
-              allow_dataset_deletion: allowDeletion,
-              created_at: new Date().toISOString(),
-            }),
-        });
-      }
-      if (url.includes('/api/v1/datasets/ds1/dependents')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify({
-              dataset_id: 'ds1',
-              dataset_name: 'Sales CSV',
-              dependent_dashboards: [{ id: 'd1', title: 'Sales Overview' }],
-              dependent_reports: [],
-            }),
-        });
-      }
-      if (url.includes('/api/v1/datasets')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify([
-              {
-                id: 'ds1',
-                user_id: 'u1',
-                name: 'Sales CSV',
-                original_filename: 'sales.csv',
-                file_format: 'csv',
-                file_size_bytes: 2048,
-                row_count: 16,
-                column_count: 11,
-                columns: [],
-                quality: { completeness_score: 100, total_missing_cells: 0, duplicate_rows: 0, numeric_columns: 4, categorical_columns: 5, datetime_columns: 1, boolean_columns: 1, warnings: [], suggestions: [] },
-                cleaning_history: [],
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-              },
-            ]),
-        });
-      }
-      if (url.includes('/api/v1/dashboards')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify([
-              {
-                id: 'd1',
-                user_id: 'u1',
-                dataset_id: 'ds1',
-                title: 'Sales Overview',
-                description: '',
-                current_version: 1,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-                spec: { title: 'Sales Overview', description: '', filter_columns: [], kpis: [], charts: [], active_filters: [] },
-              },
-            ]),
-        });
-      }
-      return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify({}) });
+      return {
+        id: 'u1',
+        email: 'alice@example.com',
+        full_name: 'Alice',
+        theme: 'dark',
+        allow_dataset_deletion: allowDeletion,
+        created_at: new Date().toISOString(),
+      };
     });
-    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(dataStore, 'getDatasetDependents').mockResolvedValue({
+      dataset_id: 'ds1',
+      dataset_name: 'Sales CSV',
+      dependent_dashboards: [{ id: 'd1', title: 'Sales Overview' }],
+      dependent_reports: [],
+    });
+    vi.spyOn(dataStore, 'listDatasets').mockResolvedValue([
+      {
+        id: 'ds1',
+        user_id: 'u1',
+        name: 'Sales CSV',
+        original_filename: 'sales.csv',
+        file_format: 'csv',
+        file_size_bytes: 2048,
+        row_count: 16,
+        column_count: 11,
+        columns: [],
+        quality: { completeness_score: 100, total_missing_cells: 0, duplicate_rows: 0, numeric_columns: 4, categorical_columns: 5, datetime_columns: 1, boolean_columns: 1, warnings: [], suggestions: [] },
+        cleaning_history: [],
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    ]);
+    vi.spyOn(dataStore, 'listDashboards').mockResolvedValue([
+      {
+        id: 'd1',
+        user_id: 'u1',
+        dataset_id: 'ds1',
+        title: 'Sales Overview',
+        description: '',
+        current_version: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        spec: { title: 'Sales Overview', description: '', filter_columns: [], kpis: [], charts: [], active_filters: [] },
+      },
+    ]);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({}) }));
 
     window.history.pushState({}, '', '/settings');
     render(<App />);
@@ -742,28 +659,18 @@ describe('VECTALIS Frontend', () => {
   it('completes Google OAuth callback in StrictMode without flashing Sign-in incomplete', async () => {
     window.history.pushState({}, '', '/auth/callback#token=valid-oauth-jwt&refresh_token=valid-rt');
     let sawErrorFlash = false;
-    const fetchMock = vi.fn().mockImplementation((url: string) => {
-      if (url.includes('/api/v1/auth/me')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify({
-              id: 'u1',
-              email: 'alice@example.com',
-              full_name: 'Alice',
-              theme: 'dark',
-              allow_dataset_deletion: true,
-              created_at: new Date().toISOString(),
-            }),
-        });
-      }
-      if (url.includes('/api/v1/datasets') || url.includes('/api/v1/dashboards') || url.includes('/api/v1/reports')) {
-        return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify([]) });
-      }
-      return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify({}) });
+    vi.spyOn(dataStore, 'getMe').mockResolvedValue({
+      id: 'u1',
+      email: 'alice@example.com',
+      full_name: 'Alice',
+      theme: 'dark',
+      allow_dataset_deletion: true,
+      created_at: new Date().toISOString(),
     });
-    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(dataStore, 'listDatasets').mockResolvedValue([]);
+    vi.spyOn(dataStore, 'listDashboards').mockResolvedValue([]);
+    vi.spyOn(dataStore, 'listReports').mockResolvedValue([]);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({}) }));
 
     render(
       <StrictMode>
@@ -839,128 +746,88 @@ describe('VECTALIS Frontend', () => {
       resolvePatch = res;
     });
 
-    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-      if (url.includes('/api/v1/auth/me')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify({
-              id: 'u1',
-              email: 'alice@example.com',
-              full_name: 'Alice',
-              theme: 'dark',
-              allow_dataset_deletion: true,
-              created_at: new Date().toISOString(),
-            }),
-        });
-      }
-      if (url.includes('/api/v1/dashboards/d1') && init?.method === 'PATCH') {
-        return patchPromise;
-      }
-      if (url.includes('/api/v1/dashboards/d1')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify({
-              dashboard: {
-                id: 'd1',
-                user_id: 'u1',
-                dataset_id: 'ds1',
-                title: 'Revenue Insights',
-                description: 'Sales overview',
-                current_version: 1,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-                spec: mockDashSpec,
-              },
-              data: mockPayload,
-              ai_mode: 'deterministic_fallback',
-            }),
-        });
-      }
-      if (url.includes('/api/v1/dashboards')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify([
-              {
-                id: 'd1',
-                user_id: 'u1',
-                dataset_id: 'ds1',
-                title: 'Revenue Insights',
-                description: 'Sales overview',
-                current_version: 1,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-                spec: mockDashSpec,
-              },
-            ]),
-        });
-      }
-      if (url.includes('/api/v1/datasets')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify([
-              {
-                id: 'ds1',
-                user_id: 'u1',
-                name: 'Sales CSV',
-                original_filename: 'sales.csv',
-                file_format: 'csv',
-                file_size_bytes: 1200,
-                row_count: 4,
-                column_count: 2,
-                columns: [
-                  { name: 'region', dtype: 'object', semantic_type: 'categorical', non_null_count: 4, null_count: 0, null_percentage: 0, unique_count: 2, sample_values: ['West'] },
-                  { name: 'revenue', dtype: 'float64', semantic_type: 'numeric', non_null_count: 4, null_count: 0, null_percentage: 0, unique_count: 4, sample_values: [100] },
-                ],
-                quality: { completeness_score: 100, total_missing_cells: 0, duplicate_rows: 0, numeric_columns: 1, categorical_columns: 1, datetime_columns: 0, boolean_columns: 0, warnings: [], suggestions: [] },
-                cleaning_history: [],
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-              },
-            ]),
-        });
-      }
-      if (url.includes('/api/v1/ai/conversations/d1')) {
-        return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify([]) });
-      }
-      return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify({}) });
+    vi.spyOn(dataStore, 'getMe').mockResolvedValue({
+      id: 'u1',
+      email: 'alice@example.com',
+      full_name: 'Alice',
+      theme: 'dark',
+      allow_dataset_deletion: true,
+      created_at: new Date().toISOString(),
     });
-    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(dataStore, 'getConversation').mockResolvedValue([]);
+    vi.spyOn(dataStore, 'listDatasets').mockResolvedValue([
+      {
+        id: 'ds1',
+        user_id: 'u1',
+        name: 'Sales CSV',
+        original_filename: 'sales.csv',
+        file_format: 'csv',
+        file_size_bytes: 1200,
+        row_count: 4,
+        column_count: 2,
+        columns: [
+          { name: 'region', dtype: 'object', semantic_type: 'categorical', non_null_count: 4, null_count: 0, null_percentage: 0, unique_count: 2, sample_values: ['West'] },
+          { name: 'revenue', dtype: 'float64', semantic_type: 'numeric', non_null_count: 4, null_count: 0, null_percentage: 0, unique_count: 4, sample_values: [100] },
+        ],
+        quality: { completeness_score: 100, total_missing_cells: 0, duplicate_rows: 0, numeric_columns: 1, categorical_columns: 1, datetime_columns: 0, boolean_columns: 0, warnings: [], suggestions: [] },
+        cleaning_history: [],
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    ]);
+    vi.spyOn(dataStore, 'listDashboards').mockResolvedValue([
+      {
+        id: 'd1',
+        user_id: 'u1',
+        dataset_id: 'ds1',
+        title: 'Revenue Insights',
+        description: 'Sales overview',
+        current_version: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        spec: mockDashSpec as never,
+      },
+    ]);
+    vi.spyOn(dataStore, 'getDashboard').mockResolvedValue({
+      dashboard: {
+        id: 'd1',
+        user_id: 'u1',
+        dataset_id: 'ds1',
+        title: 'Revenue Insights',
+        description: 'Sales overview',
+        current_version: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        spec: mockDashSpec as never,
+      },
+      data: mockPayload as never,
+      ai_mode: 'deterministic_fallback',
+    });
+    vi.spyOn(dataStore, 'updateDashboard').mockImplementation(() => patchPromise as never);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({}) }));
 
     render(<App />);
     const typeButton = await screen.findByRole('combobox', { name: 'Chart type for Revenue by Region' });
     await userEvent.click(typeButton);
     await userEvent.click(await screen.findByRole('option', { name: 'Pie' }));
 
-    // Immediately updated to Pie BEFORE the slow backend PATCH settles
+    // Immediately updated to Pie BEFORE the slow store update settles
     expect(screen.getByRole('combobox', { name: 'Chart type for Revenue by Region' })).toHaveTextContent('Pie');
 
     resolvePatch({
-      ok: true,
-      status: 200,
-      text: async () =>
-        JSON.stringify({
-          dashboard: {
-            id: 'd1',
-            user_id: 'u1',
-            dataset_id: 'ds1',
-            title: 'Revenue Insights',
-            description: 'Sales overview',
-            current_version: 2,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-            spec: { ...mockDashSpec, charts: [{ ...mockDashSpec.charts[0], chart_type: 'pie' }] },
-          },
-          data: { ...mockPayload, charts: [{ ...mockPayload.charts[0], chart_type: 'pie' }] },
-          ai_mode: 'deterministic_fallback',
-        }),
+      dashboard: {
+        id: 'd1',
+        user_id: 'u1',
+        dataset_id: 'ds1',
+        title: 'Revenue Insights',
+        description: 'Sales overview',
+        current_version: 2,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        spec: { ...mockDashSpec, charts: [{ ...mockDashSpec.charts[0], chart_type: 'pie' }] },
+      },
+      data: { ...mockPayload, charts: [{ ...mockPayload.charts[0], chart_type: 'pie' }] },
+      ai_mode: 'deterministic_fallback',
     });
     await waitFor(() => expect(screen.getByText('Dashboard saved')).toBeInTheDocument());
   });
@@ -970,25 +837,18 @@ describe('VECTALIS Frontend', () => {
     localStorage.setItem('nexus_bi_token', 'test-token');
     window.history.pushState({}, '', '/workspace');
 
-    const fetchMock = vi.fn().mockImplementation((url: string) => {
-      if (url.includes('/api/v1/auth/me')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify({
-              id: 'u1',
-              email: 'alice@example.com',
-              full_name: 'Alice',
-              theme: 'dark',
-              allow_dataset_deletion: true,
-              created_at: new Date().toISOString(),
-            }),
-        });
-      }
-      return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify([]) });
+    vi.spyOn(dataStore, 'getMe').mockResolvedValue({
+      id: 'u1',
+      email: 'alice@example.com',
+      full_name: 'Alice',
+      theme: 'dark',
+      allow_dataset_deletion: true,
+      created_at: new Date().toISOString(),
     });
-    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(dataStore, 'listDatasets').mockResolvedValue([]);
+    vi.spyOn(dataStore, 'listDashboards').mockResolvedValue([]);
+    vi.spyOn(dataStore, 'listReports').mockResolvedValue([]);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({}) }));
 
     const { unmount } = render(<App />);
 

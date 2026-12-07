@@ -13,6 +13,7 @@ export function DatasetUploadLoader({
   fileSizeBytes,
   progress,
   status,
+  stageLabel,
   error,
   onRetry,
 }: {
@@ -20,6 +21,7 @@ export function DatasetUploadLoader({
   fileSizeBytes: number;
   progress: number | null;
   status: 'idle' | 'uploading' | 'completed' | 'failed';
+  stageLabel?: string | null;
   error?: string | null;
   onRetry?: () => void;
 }) {
@@ -58,9 +60,11 @@ export function DatasetUploadLoader({
                 ? error || 'Upload failed'
                 : status === 'completed'
                   ? 'Upload complete'
-                  : pct !== null
-                    ? `Uploading file... ${pct}%`
-                    : 'Uploading file...'}
+                  : stageLabel
+                    ? `${stageLabel}${pct !== null ? ` (${pct}%)` : ''}`
+                    : pct !== null
+                      ? `Uploading file... ${pct}%`
+                      : 'Uploading file...'}
             </p>
           </div>
         </div>

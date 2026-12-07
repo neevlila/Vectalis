@@ -1,25 +1,24 @@
+import { dataStore, DataStoreError } from '@/services/dataStore';
+import { isSupabaseConfigured } from '@/services/supabaseClient';
 import type {
   AskAIResponse,
-  AIMessageRecord,
   AuthResponse,
   ComputedDashboardPayload,
   DashboardFilterSpec,
-  DashboardRecord,
   DashboardSpec,
-  DashboardVersionRecord,
   DashboardWithDataResponse,
-  DatasetDependentsResponse,
-  DatasetInsightsResponse,
   DatasetMetadata,
-  DatasetPreviewResponse,
   JobRecord,
-  ReportRecord,
   SystemCapabilities,
   TelemetrySummary,
-  UserProfile,
 } from '@/types/api';
 
-const BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const rawEnvBase = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '');
+const BASE_URL =
+  rawEnvBase && !rawEnvBase.includes('onrender.com') && !rawEnvBase.includes('localhost:8000')
+    ? rawEnvBase
+    : '';
+
 const TOKEN_STORAGE_KEY = 'nexus_bi_token';
 const REFRESH_TOKEN_STORAGE_KEY = 'nexus_bi_refresh_token';
 
@@ -63,24 +62,16 @@ async function tryRefreshSession(): Promise<string | null> {
   if (!pendingRefresh) {
     pendingRefresh = (async () => {
       try {
-        const res = await fetch(`${BASE_URL}/api/v1/auth/refresh`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refresh_token: refresh }),
-        });
-        if (!res.ok) {
-          setStoredToken(null);
-          setStoredRefreshToken(null);
-          return null;
-        }
-        const data = (await res.json()) as AuthResponse;
-        if (data.access_token) {
-          setStoredToken(data.access_token);
-          if (data.refresh_token) setStoredRefreshToken(data.refresh_token);
-          return data.access_token;
+        const res = await dataStore.refreshSession(refresh);
+        if (res.access_token) {
+          setStoredToken(res.access_token);
+          if (res.refresh_token) setStoredRefreshToken(res.refresh_token);
+          return res.access_token;
         }
         return null;
       } catch {
+        setStoredToken(null);
+        setStoredRefreshToken(null);
         return null;
       } finally {
         pendingRefresh = null;
@@ -90,7 +81,33 @@ async function tryRefreshSession(): Promise<string | null> {
   return pendingRefresh;
 }
 
-async function request<T>(path: string, init: RequestInit = {}, allowRetry = true): Promise<T> {
+async function withSession<T>(fn: (token: string) => Promise<T>): Promise<T> {
+  const token = getStoredToken();
+  if (!token) {
+    throw new ApiError(401, 'Authentication session required.');
+  }
+  try {
+    return await fn(token);
+  } catch (err) {
+    if (err instanceof DataStoreError && err.status === 401) {
+      const refreshed = await tryRefreshSession();
+      if (refreshed) {
+        return fn(refreshed).catch((retryErr) => {
+          if (retryErr instanceof DataStoreError) {
+            throw new ApiError(retryErr.status, retryErr.message);
+          }
+          throw retryErr;
+        });
+      }
+    }
+    if (err instanceof DataStoreError) {
+      throw new ApiError(err.status, err.message);
+    }
+    throw err;
+  }
+}
+
+async function serverlessRequest<T>(path: string, init: RequestInit = {}, allowRetry = true): Promise<T> {
   const token = getStoredToken();
   const headers = new Headers(init.headers || {});
   if (!(init.body instanceof FormData) && !headers.has('Content-Type')) {
@@ -101,16 +118,10 @@ async function request<T>(path: string, init: RequestInit = {}, allowRetry = tru
   }
 
   const res = await fetch(`${BASE_URL}${path}`, { ...init, headers });
-  if (
-    res.status === 401 &&
-    allowRetry &&
-    !path.startsWith('/api/v1/auth/login') &&
-    !path.startsWith('/api/v1/auth/signup') &&
-    !path.startsWith('/api/v1/auth/refresh')
-  ) {
+  if (res.status === 401 && allowRetry) {
     const newToken = await tryRefreshSession();
     if (newToken) {
-      return request<T>(path, init, false);
+      return serverlessRequest<T>(path, init, false);
     }
   }
   if (res.status === 204) {
@@ -138,137 +149,251 @@ async function request<T>(path: string, init: RequestInit = {}, allowRetry = tru
   return data as T;
 }
 
-export const api = {
-  // System
-  getCapabilities: () => request<SystemCapabilities>('/api/v1/system/capabilities'),
+function buildLocalFallbackSpec(
+  prompt: string,
+  ds: DatasetMetadata
+): DashboardSpec {
+  const numCols = ds.columns.filter((c) => c.semantic_type === 'numeric');
+  const catCols = ds.columns.filter((c) => c.semantic_type === 'categorical');
+  const dateCol = ds.columns.find((c) => c.semantic_type === 'datetime')?.name || null;
+  const primaryNum = numCols[0]?.name || null;
 
-  // Auth
-  signup: (email: string, password: string, full_name: string) =>
-    request<AuthResponse>('/api/v1/auth/signup', {
-      method: 'POST',
-      body: JSON.stringify({ email, password, full_name }),
-    }),
-  login: (email: string, password: string) =>
-    request<AuthResponse>('/api/v1/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    }),
+  const kpis = numCols.slice(0, 4).map((c, idx) => ({
+    id: `kpi_${idx + 1}`,
+    title: `Total ${c.name.replace(/_/g, ' ')}`,
+    column: c.name,
+    aggregation: 'sum' as const,
+    format: /(rev|sales|profit|cost|price|amount)/i.test(c.name)
+      ? ('currency' as const)
+      : ('number' as const),
+    comparison_date_column: dateCol,
+  }));
+
+  const charts: DashboardSpec['charts'] = [];
+  if (dateCol && primaryNum) {
+    charts.push({
+      id: 'chart_trend',
+      title: `${primaryNum} Trend`,
+      chart_type: 'line',
+      x_column: dateCol,
+      y_column: primaryNum,
+      aggregation: 'sum',
+      time_grain: 'month',
+      sort_by: 'label',
+      sort_order: 'asc',
+      limit: 24,
+      width: 2,
+    });
+  }
+  if (catCols[0]) {
+    charts.push({
+      id: 'chart_cat',
+      title: `${primaryNum || 'Count'} by ${catCols[0].name}`,
+      chart_type: 'bar',
+      x_column: catCols[0].name,
+      y_column: primaryNum,
+      aggregation: primaryNum ? 'sum' : 'count',
+      sort_by: 'value',
+      sort_order: 'desc',
+      limit: 10,
+      width: 1,
+    });
+  }
+  charts.push({
+    id: 'chart_table',
+    title: 'Detailed Records',
+    chart_type: 'table',
+    x_column: catCols[0]?.name || ds.columns[0]?.name || 'record',
+    y_column: primaryNum,
+    aggregation: 'sum',
+    sort_by: 'value',
+    sort_order: 'desc',
+    limit: 25,
+    width: 2,
+  });
+
+  return {
+    title: prompt.length > 60 ? 'Executive Overview' : prompt,
+    description: 'Dashboard built from browser analytics computation.',
+    date_column: dateCol,
+    filter_columns: catCols.slice(0, 3).map((c) => c.name),
+    kpis,
+    charts,
+    active_filters: [],
+  };
+}
+
+export const api = {
+  // System (Vercel serverless capabilities with graceful offline fallback)
+  getCapabilities: async (): Promise<SystemCapabilities> => {
+    try {
+      return await serverlessRequest<SystemCapabilities>('/api/v1/system/capabilities');
+    } catch {
+      return {
+        ai_primary_provider: 'gemini',
+        ai_fallback_provider: 'nvidia_bolt',
+        ai_fallback_enabled: false,
+        gemini_enabled: false,
+        gemini_model: 'deterministic_fallback',
+        nvidia_rerank_enabled: false,
+        google_oauth_enabled: false,
+        storage_mode: isSupabaseConfigured ? 'supabase' : 'local_browser_idb',
+        worker_enabled: false,
+        max_upload_size_mb: 10,
+        max_dataset_rows: 100000,
+      };
+    }
+  },
+
+  // Auth (Direct Supabase Auth + Vercel OAuth routes)
+  signup: async (email: string, password: string, full_name: string): Promise<AuthResponse> => {
+    try {
+      return await dataStore.signup(email, password, full_name);
+    } catch (err) {
+      if (err instanceof DataStoreError) throw new ApiError(err.status, err.message);
+      throw err;
+    }
+  },
+
+  login: async (email: string, password: string): Promise<AuthResponse> => {
+    try {
+      return await dataStore.login(email, password);
+    } catch (err) {
+      if (err instanceof DataStoreError) throw new ApiError(err.status, err.message);
+      throw err;
+    }
+  },
+
   getGoogleAuthUrl: () =>
-    request<{ auth_url: string }>(
+    serverlessRequest<{ auth_url: string }>(
       `/api/v1/auth/google/login?frontend_origin=${encodeURIComponent(window.location.origin)}`
     ),
+
   exchangeSupabaseOAuth: (access_token: string) =>
-    request<AuthResponse>('/api/v1/auth/oauth/supabase', {
+    serverlessRequest<AuthResponse>('/api/v1/auth/oauth/supabase', {
       method: 'POST',
       body: JSON.stringify({ access_token }),
     }),
-  logout: () => request<{ status: string }>('/api/v1/auth/logout', { method: 'POST' }),
-  getMe: () => request<UserProfile>('/api/v1/auth/me'),
-  updateMe: (payload: { full_name?: string; theme?: 'dark' | 'light'; allow_dataset_deletion?: boolean }) =>
-    request<UserProfile>('/api/v1/auth/me', {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    }),
 
-  // Datasets
-  listDatasets: (search = '', sort = 'newest', signal?: AbortSignal) =>
-    request<DatasetMetadata[]>(
-      `/api/v1/datasets?search=${encodeURIComponent(search)}&sort=${encodeURIComponent(sort)}`,
-      { signal }
-    ),
-  uploadDataset: (file: File, name?: string, onProgress?: (pct: number) => void) =>
-    new Promise<DatasetMetadata>((resolve, reject) => {
-      const form = new FormData();
-      form.append('file', file);
-      if (name) form.append('name', name);
+  logout: async () => ({ status: 'logged_out' }),
 
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', `${BASE_URL}/api/v1/datasets/upload`);
-      const token = getStoredToken();
-      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+  getMe: () => withSession((token) => dataStore.getMe(token)),
 
-      xhr.upload.onprogress = (evt) => {
-        if (evt.lengthComputable && onProgress) {
-          onProgress(Math.round((evt.loaded / evt.total) * 100));
-        }
-      };
-      xhr.onload = () => {
-        try {
-          const parsed = JSON.parse(xhr.responseText || '{}');
-          if (xhr.status >= 200 && xhr.status < 300) {
-            resolve(parsed as DatasetMetadata);
-          } else {
-            reject(new ApiError(xhr.status, parsed.detail || 'Upload failed'));
-          }
-        } catch {
-          reject(new ApiError(xhr.status, 'Upload failed'));
-        }
-      };
-      xhr.onerror = () => reject(new ApiError(0, 'Network error while uploading dataset'));
-      xhr.send(form);
-    }),
-  startUploadJob: (file: File, name?: string, onProgress?: (pct: number) => void) =>
-    new Promise<JobRecord>((resolve, reject) => {
-      const form = new FormData();
-      form.append('file', file);
-      if (name) form.append('name', name);
+  updateMe: (payload: {
+    full_name?: string;
+    theme?: 'dark' | 'light';
+    allow_dataset_deletion?: boolean;
+  }) => withSession((token) => dataStore.updateMe(token, payload)),
 
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', `${BASE_URL}/api/v1/datasets/upload?async_job=true`);
-      const token = getStoredToken();
-      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+  // Datasets (Web Worker + Direct Supabase Storage/DB)
+  listDatasets: (search = '', sort = 'newest', _signal?: AbortSignal) =>
+    withSession((token) => dataStore.listDatasets(token, search, sort)),
 
-      xhr.upload.onprogress = (evt) => {
-        if (evt.lengthComputable && onProgress) {
-          onProgress(Math.round((evt.loaded / evt.total) * 100));
-        }
-      };
-      xhr.onload = () => {
-        try {
-          const parsed = JSON.parse(xhr.responseText || '{}');
-          if (xhr.status >= 200 && xhr.status < 300) {
-            resolve(parsed as JobRecord);
-          } else {
-            reject(new ApiError(xhr.status, parsed.detail || 'Upload failed'));
-          }
-        } catch {
-          reject(new ApiError(xhr.status, 'Upload failed'));
-        }
-      };
-      xhr.onerror = () => reject(new ApiError(0, 'Network error while uploading dataset'));
-      xhr.send(form);
-    }),
-  getDataset: (id: string, signal?: AbortSignal) =>
-    request<DatasetMetadata>(`/api/v1/datasets/${id}`, { signal }),
+  uploadDataset: (
+    file: File,
+    name?: string,
+    onProgress?: (pct: number) => void,
+    onStage?: (stage: string) => void
+  ) =>
+    withSession((token) => dataStore.uploadDataset(token, file, name, onProgress, onStage)),
+
+  startUploadJob: async (
+    file: File,
+    name?: string,
+    onProgress?: (pct: number) => void
+  ): Promise<JobRecord> => {
+    const created = await api.uploadDataset(file, name, onProgress);
+    return {
+      id: `local_${created.id}`,
+      user_id: created.user_id,
+      job_type: 'dataset_import',
+      status: 'completed',
+      progress: 100,
+      stage_id: 'completed',
+      stage_label: 'Dataset ready',
+      related_dataset_id: created.id,
+      result_metadata: {},
+      created_at: created.created_at,
+    };
+  },
+
+  getDataset: (id: string, _signal?: AbortSignal) =>
+    withSession((token) => dataStore.getDataset(token, id)),
+
   previewDataset: (id: string, page = 1, pageSize = 25, signal?: AbortSignal) =>
-    request<DatasetPreviewResponse>(`/api/v1/datasets/${id}/preview?page=${page}&page_size=${pageSize}`, { signal }),
-  cleanDataset: (id: string, action: string, column?: string | null) =>
-    request<DatasetMetadata>(`/api/v1/datasets/${id}/clean`, {
-      method: 'POST',
-      body: JSON.stringify({ action, column: column ?? null }),
-    }),
-  getDatasetInsights: (id: string) =>
-    request<DatasetInsightsResponse>(`/api/v1/datasets/${id}/insights`, { method: 'POST' }),
-  getDatasetDependents: (id: string) =>
-    request<DatasetDependentsResponse>(`/api/v1/datasets/${id}/dependents`),
-  deleteDataset: (id: string) =>
-    request<void>(`/api/v1/datasets/${id}`, { method: 'DELETE' }),
+    withSession((token) => dataStore.previewDataset(token, id, page, pageSize, signal)),
 
-  // Dashboards
-  listDashboards: (search = '', signal?: AbortSignal) =>
-    request<DashboardRecord[]>(`/api/v1/dashboards?search=${encodeURIComponent(search)}`, { signal }),
-  generateDashboard: (dataset_id: string, prompt: string) =>
-    request<DashboardWithDataResponse>('/api/v1/dashboards/generate', {
-      method: 'POST',
-      body: JSON.stringify({ dataset_id, prompt }),
+  cleanDataset: (id: string, action: string, column?: string | null) =>
+    withSession((token) => dataStore.cleanDataset(token, id, action, column)),
+
+  getDatasetInsights: (id: string) =>
+    withSession((token) => dataStore.getDatasetInsights(token, id)),
+
+  getDatasetDependents: (id: string) =>
+    withSession((token) => dataStore.getDatasetDependents(token, id)),
+
+  deleteDataset: (id: string) =>
+    withSession((token) => dataStore.deleteDataset(token, id)),
+
+  // Dashboards (Vercel AI Planning + Browser DuckDB-WASM Compute + Direct Supabase Persistence)
+  listDashboards: (search = '', _signal?: AbortSignal) =>
+    withSession((token) => dataStore.listDashboards(token, search)),
+
+  generateDashboard: async (
+    dataset_id: string,
+    prompt: string
+  ): Promise<DashboardWithDataResponse> =>
+    withSession(async (token) => {
+      const ds = await dataStore.getDataset(token, dataset_id);
+      let planned: { spec: DashboardSpec; ai_mode: string };
+      try {
+        planned = await serverlessRequest<{ spec: DashboardSpec; ai_mode: string }>(
+          '/api/v1/ai/dashboard',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              dataset_id,
+              prompt,
+              columns: ds.columns,
+              quality: ds.quality,
+            }),
+          }
+        );
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 429 || err.status === 400)) {
+          throw err;
+        }
+        planned = {
+          spec: buildLocalFallbackSpec(prompt, ds),
+          ai_mode: 'deterministic_fallback',
+        };
+      }
+      return dataStore.saveGeneratedDashboard(token, dataset_id, planned.spec, planned.ai_mode);
     }),
-  startGenerateDashboardJob: (dataset_id: string, prompt: string) =>
-    request<JobRecord>('/api/v1/dashboards/generate?async_job=true', {
-      method: 'POST',
-      body: JSON.stringify({ dataset_id, prompt }),
-    }),
+
+  startGenerateDashboardJob: async (
+    dataset_id: string,
+    prompt: string
+  ): Promise<JobRecord> => {
+    const created = await api.generateDashboard(dataset_id, prompt);
+    return {
+      id: `local_${created.dashboard.id}`,
+      user_id: created.dashboard.user_id,
+      job_type: 'dashboard_generate',
+      status: 'completed',
+      progress: 100,
+      stage_id: 'completed',
+      stage_label: 'Dashboard ready',
+      related_dataset_id: dataset_id,
+      related_dashboard_id: created.dashboard.id,
+      result_metadata: {},
+      created_at: created.dashboard.created_at,
+    };
+  },
+
   getDashboard: (id: string, signal?: AbortSignal) =>
-    request<DashboardWithDataResponse>(`/api/v1/dashboards/${id}`, { signal }),
+    withSession((token) => dataStore.getDashboard(token, id, signal)),
+
   queryDashboard: (
     id: string,
     filters: DashboardFilterSpec[],
@@ -276,73 +401,146 @@ export const api = {
     date_to?: string | null,
     signal?: AbortSignal
   ) =>
-    request<DashboardWithDataResponse>(`/api/v1/dashboards/${id}/query`, {
-      method: 'POST',
-      body: JSON.stringify({ filters, date_from: date_from || null, date_to: date_to || null }),
-      signal,
-    }),
+    withSession((token) =>
+      dataStore.queryDashboard(token, id, filters, date_from, date_to, signal)
+    ),
+
   updateDashboard: (
     id: string,
     payload: { title?: string; description?: string; spec?: DashboardSpec; change_summary?: string }
-  ) =>
-    request<DashboardWithDataResponse>(`/api/v1/dashboards/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    }),
+  ) => withSession((token) => dataStore.updateDashboard(token, id, payload)),
+
   duplicateDashboard: (id: string) =>
-    request<DashboardWithDataResponse>(`/api/v1/dashboards/${id}/duplicate`, { method: 'POST' }),
+    withSession((token) => dataStore.duplicateDashboard(token, id)),
+
   listDashboardVersions: (id: string) =>
-    request<DashboardVersionRecord[]>(`/api/v1/dashboards/${id}/versions`),
+    withSession((token) => dataStore.listDashboardVersions(token, id)),
+
   deleteDashboard: (id: string) =>
-    request<void>(`/api/v1/dashboards/${id}`, { method: 'DELETE' }),
+    withSession((token) => dataStore.deleteDashboard(token, id)),
 
-  // AI
-  getTelemetry: () => request<TelemetrySummary>('/api/v1/ai/telemetry'),
+  // AI (Vercel Serverless AI + Supabase Conversation History)
+  getTelemetry: () => serverlessRequest<TelemetrySummary>('/api/v1/ai/telemetry'),
+
   getConversation: (dashboardId: string) =>
-    request<AIMessageRecord[]>(`/api/v1/ai/conversations/${dashboardId}`),
-  askAI: (dashboard_id: string, question: string) =>
-    request<AskAIResponse>('/api/v1/ai/ask', {
-      method: 'POST',
-      body: JSON.stringify({ dashboard_id, question }),
+    withSession((token) => dataStore.getConversation(token, dashboardId)),
+
+  askAI: (dashboard_id: string, question: string): Promise<AskAIResponse> =>
+    withSession(async (token) => {
+      const [{ dashboard, data }, history] = await Promise.all([
+        dataStore.getDashboard(token, dashboard_id),
+        dataStore.getConversation(token, dashboard_id),
+      ]);
+      const [dsMeta, insights] = await Promise.all([
+        dataStore.getDataset(token, dashboard.dataset_id),
+        dataStore.getDatasetInsights(token, dashboard.dataset_id),
+      ]);
+
+      let aiResult: Omit<AskAIResponse, 'messages' | 'updated_data'>;
+      try {
+        const res = await serverlessRequest<{
+          answer: string;
+          intent: 'qa' | 'modify_dashboard';
+          updated_spec?: DashboardSpec | null;
+          supporting_facts: string[];
+          ai_provider: string;
+          embedded_by_nvidia?: boolean;
+          reranked_by_nvidia: boolean;
+        }>('/api/v1/ai/ask', {
+          method: 'POST',
+          body: JSON.stringify({
+            dashboard_id,
+            question,
+            columns: dsMeta.columns.map((c) => ({
+              name: c.name,
+              dtype: c.dtype,
+              semantic_type: c.semantic_type,
+            })),
+            current_spec: dashboard.spec,
+            payload: data,
+            insights,
+            history: history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+          }),
+        });
+        aiResult = {
+          answer: res.answer,
+          intent: res.intent,
+          dashboard_updated: res.intent === 'modify_dashboard' && Boolean(res.updated_spec),
+          updated_spec: res.updated_spec ?? null,
+          supporting_facts: res.supporting_facts || [],
+          ai_provider: res.ai_provider || 'gemini',
+          embedded_by_nvidia: res.embedded_by_nvidia,
+          reranked_by_nvidia: res.reranked_by_nvidia,
+        };
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 429 || err.status === 400)) {
+          throw err;
+        }
+        aiResult = {
+          answer: `Based on computed dashboard metrics:\n${data.executive_summary}`,
+          intent: 'qa',
+          dashboard_updated: false,
+          updated_spec: null,
+          supporting_facts: insights.key_findings.slice(0, 3),
+          ai_provider: 'deterministic_fallback',
+          embedded_by_nvidia: false,
+          reranked_by_nvidia: false,
+        };
+      }
+
+      return dataStore.persistConversationAndApplyAiResult({
+        token,
+        dashboardId: dashboard_id,
+        question,
+        aiResult,
+      });
     }),
 
-  // Reports
-  listReports: (signal?: AbortSignal) => request<ReportRecord[]>('/api/v1/reports', { signal }),
+  // Reports (Browser-side lazy jsPDF / ExcelJS / CSV + Direct Supabase Storage)
+  listReports: (_signal?: AbortSignal) =>
+    withSession((token) => dataStore.listReports(token)),
+
   exportReport: (dashboard_id: string, export_format: 'pdf' | 'xlsx' | 'csv', title?: string) =>
-    request<ReportRecord>('/api/v1/reports/export', {
-      method: 'POST',
-      body: JSON.stringify({ dashboard_id, export_format, title }),
-    }),
-  startExportReportJob: (dashboard_id: string, export_format: 'pdf' | 'xlsx' | 'csv', title?: string) =>
-    request<JobRecord>('/api/v1/reports/export?async_job=true', {
-      method: 'POST',
-      body: JSON.stringify({ dashboard_id, export_format, title }),
-    }),
-  // Background Jobs
-  getJob: (jobId: string, signal?: AbortSignal) =>
-    request<JobRecord>(`/api/v1/jobs/${jobId}`, { signal }),
-  listJobs: (limit = 20) =>
-    request<JobRecord[]>(`/api/v1/jobs?limit=${limit}`),
-  cancelJob: (jobId: string) =>
-    request<JobRecord>(`/api/v1/jobs/${jobId}/cancel`, { method: 'POST' }),
-  downloadReportBlob: async (reportId: string, filename: string) => {
-    const token = getStoredToken();
-    const res = await fetch(`${BASE_URL}/api/v1/reports/${reportId}/download`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!res.ok) throw new ApiError(res.status, 'Failed to download report');
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    withSession((token) => dataStore.exportReport(token, dashboard_id, export_format, title)),
+
+  startExportReportJob: async (
+    dashboard_id: string,
+    export_format: 'pdf' | 'xlsx' | 'csv',
+    title?: string
+  ): Promise<JobRecord> => {
+    const created = await api.exportReport(dashboard_id, export_format, title);
+    return {
+      id: `local_${created.id}`,
+      user_id: created.user_id,
+      job_type: 'report_export',
+      status: 'completed',
+      progress: 100,
+      stage_id: 'completed',
+      stage_label: 'Report exported',
+      related_report_id: created.id,
+      related_dashboard_id: dashboard_id,
+      result_metadata: { title: created.title },
+      created_at: created.created_at,
+    };
   },
+
+  downloadReportBlob: (reportId: string, filename: string) =>
+    withSession((token) => dataStore.downloadReportBlob(token, reportId, filename)),
+
+  getJob: async (jobId: string, _signal?: AbortSignal): Promise<JobRecord> => ({
+    id: jobId,
+    user_id: 'browser-worker',
+    job_type: 'dataset_import',
+    status: 'completed',
+    progress: 100,
+    stage_id: 'completed',
+    stage_label: 'Completed in browser worker',
+    result_metadata: {},
+    created_at: new Date().toISOString(),
+  }),
+
   deleteReport: (id: string) =>
-    request<void>(`/api/v1/reports/${id}`, { method: 'DELETE' }),
+    withSession((token) => dataStore.deleteReport(token, id)),
 };
 
 export type { ComputedDashboardPayload };

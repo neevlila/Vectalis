@@ -2,6 +2,7 @@ export type ColumnSemanticType = 'numeric' | 'categorical' | 'datetime' | 'boole
 export type AggregationType = 'sum' | 'avg' | 'min' | 'max' | 'count' | 'count_distinct' | 'median';
 export type ChartType = 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'histogram' | 'table';
 export type ValueFormat = 'number' | 'currency' | 'percent';
+export type TimeGrain = 'day' | 'week' | 'month' | 'quarter' | 'year';
 
 export interface UserProfile {
   id: string;
