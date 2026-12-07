@@ -1,8 +1,8 @@
-import { validateDashboardSpec } from '@/engines/analyticsEngine';
+import { validateDashboardSpec } from '@/engines/specValidator';
 import {
   DEFAULT_MAX_DATASET_ROWS,
   DEFAULT_MAX_UPLOAD_MB,
-} from '@/engines/ingestionEngine';
+} from '@/engines/constants';
 import {
   deleteCachedBytes,
   getCachedBytes,
@@ -10,7 +10,7 @@ import {
   putCachedBytes,
   setRecordStore,
 } from '@/services/localBlobCache';
-import { getSupabaseClient, isSupabaseConfigured } from '@/services/supabaseClient';
+import { isSupabaseConfigured } from '@/services/supabaseConfig';
 import type {
   AIMessageRecord,
   AskAIResponse,
@@ -33,6 +33,11 @@ import type {
 import { analyticsWorker } from '@/workers/analyticsWorkerClient';
 
 const DATASETS_BUCKET = 'nexus-datasets';
+
+async function loadSupabase(accessToken?: string | null) {
+  const { getSupabaseClient } = await import('@/services/supabaseClient');
+  return getSupabaseClient(accessToken);
+}
 const REPORTS_BUCKET = 'nexus-reports';
 const STANDALONE_USER_ID = 'local-standalone-user';
 
@@ -184,7 +189,7 @@ export const dataStore = {
       await saveStandaloneDb(db);
       return { access_token: 'local-standalone-token', token_type: 'bearer', user: db.profile };
     }
-    const sb = getSupabaseClient();
+    const sb = await loadSupabase();
     const { data, error } = await sb.auth.signUp({
       email: cleanEmail,
       password,
@@ -244,7 +249,7 @@ export const dataStore = {
       await saveStandaloneDb(db);
       return { access_token: 'local-standalone-token', token_type: 'bearer', user: db.profile };
     }
-    const sb = getSupabaseClient();
+    const sb = await loadSupabase();
     const { data, error } = await sb.auth.signInWithPassword({ email: cleanEmail, password });
     if (error || !data.user || !data.session) {
       const msg = error?.message || '';
@@ -274,7 +279,7 @@ export const dataStore = {
       const db = await loadStandaloneDb();
       return { access_token: 'local-standalone-token', token_type: 'bearer', user: db.profile };
     }
-    const sb = getSupabaseClient();
+    const sb = await loadSupabase();
     const { data, error } = await sb.auth.refreshSession({ refresh_token: refreshToken });
     if (error || !data.session || !data.user) {
       throw new DataStoreError(401, 'Session expired. Please sign in again.');
@@ -298,7 +303,7 @@ export const dataStore = {
         message: 'Running in standalone local mode. Configure Supabase Auth to dispatch password reset emails.',
       };
     }
-    const sb = getSupabaseClient();
+    const sb = await loadSupabase();
     const redirectTo =
       typeof window !== 'undefined' ? `${window.location.origin}/auth` : undefined;
     const { error } = await sb.auth.resetPasswordForEmail(cleanEmail, { redirectTo });
@@ -323,7 +328,7 @@ export const dataStore = {
       }
       throw new DataStoreError(400, 'Invalid or expired password recovery link.');
     }
-    const sb = getSupabaseClient();
+    const sb = await loadSupabase();
     if (tokenHash) {
       const { data, error } = await sb.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
       if (error || !data.session) {
@@ -378,7 +383,7 @@ export const dataStore = {
     if (!isSupabaseConfigured) {
       return;
     }
-    const sb = getSupabaseClient(accessToken);
+    const sb = await loadSupabase(accessToken);
     if (refreshToken) {
       await sb.auth.setSession({ access_token: accessToken, refresh_token: refreshToken }).catch(() => {});
     }
@@ -396,7 +401,7 @@ export const dataStore = {
     fullName = '',
     avatarUrl = ''
   ): Promise<UserProfile> {
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const { data: rows } = await sb.from('profiles').select('*').eq('id', userId).limit(1);
     if (rows && rows.length > 0) {
       const r = rows[0] as Record<string, unknown>;
@@ -436,7 +441,7 @@ export const dataStore = {
       const db = await loadStandaloneDb();
       return db.profile;
     }
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const { data: authData, error } = await sb.auth.getUser(token);
     if (error || !authData.user) {
       throw new DataStoreError(401, 'Invalid or expired Supabase session.');
@@ -462,7 +467,7 @@ export const dataStore = {
       return db.profile;
     }
     const me = await this.getMe(token);
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const patch: Record<string, unknown> = { updated_at: nowIso() };
     if (payload.full_name !== undefined) patch.full_name = payload.full_name.trim();
     if (payload.theme !== undefined) patch.theme = payload.theme;
@@ -505,7 +510,7 @@ export const dataStore = {
       throw new DataStoreError(404, 'Dataset working file not found in browser cache.');
     }
 
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const { data: blob, error } = await sb.storage.from(DATASETS_BUCKET).download(wPath);
     if (!error && blob) {
       const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -529,7 +534,7 @@ export const dataStore = {
       items = db.datasets.map((d) => mapDatasetRow(d as unknown as Record<string, unknown>));
     } else {
       const me = await this.getMe(token);
-      const sb = getSupabaseClient(token);
+      const sb = await loadSupabase(token);
       const { data, error } = await sb
         .from('datasets')
         .select('*')
@@ -561,7 +566,7 @@ export const dataStore = {
       return mapDatasetRow(found as unknown as Record<string, unknown>);
     }
     const me = await this.getMe(token);
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const { data, error } = await sb
       .from('datasets')
       .select('*')
@@ -641,7 +646,7 @@ export const dataStore = {
     }
 
     onStage?.('Uploading dataset & Parquet snapshot to Supabase Storage');
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const rawMime =
       fileFormat === 'csv'
         ? 'text/csv'
@@ -735,7 +740,7 @@ export const dataStore = {
     if (typedAction === 'revert_to_raw') {
       rawBytes = (await getCachedBytes(storagePath)) || undefined;
       if (!rawBytes && isSupabaseConfigured) {
-        const sb = getSupabaseClient(token);
+        const sb = await loadSupabase(token);
         const { data: blob } = await sb.storage.from(DATASETS_BUCKET).download(storagePath);
         if (blob) {
           rawBytes = new Uint8Array(await blob.arrayBuffer());
@@ -785,7 +790,7 @@ export const dataStore = {
       return mapDatasetRow(db.datasets[idx] as unknown as Record<string, unknown>);
     }
 
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     await sb.storage
       .from(DATASETS_BUCKET)
       .upload(
@@ -837,7 +842,7 @@ export const dataStore = {
       };
     }
 
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const { data: dashRows } = await sb
       .from('dashboards')
       .select('id, title')
@@ -889,7 +894,7 @@ export const dataStore = {
       return;
     }
 
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const deps = await this.getDatasetDependents(token, id);
     const repIds = deps.dependent_reports.map((r) => r.id);
     let repPaths: string[] = [];
@@ -924,7 +929,7 @@ export const dataStore = {
       items = [...db.dashboards];
     } else {
       const me = await this.getMe(token);
-      const sb = getSupabaseClient(token);
+      const sb = await loadSupabase(token);
       const { data, error } = await sb
         .from('dashboards')
         .select('*')
@@ -951,7 +956,7 @@ export const dataStore = {
       return found;
     }
     const me = await this.getMe(token);
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const { data, error } = await sb
       .from('dashboards')
       .select('*')
@@ -1005,7 +1010,7 @@ export const dataStore = {
       return { dashboard: dash, data: payload, ai_mode: aiMode };
     }
 
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const { data: inserted, error } = await sb
       .from('dashboards')
       .insert({
@@ -1118,7 +1123,7 @@ export const dataStore = {
       return { dashboard: updated, data: payload, ai_mode: 'manual' };
     }
 
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const { data: updatedRows, error } = await sb
       .from('dashboards')
       .update({
@@ -1161,7 +1166,7 @@ export const dataStore = {
       return db.versions.filter((v) => v.dashboard_id === id);
     }
     const me = await this.getMe(token);
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const { data, error } = await sb
       .from('dashboard_versions')
       .select('*')
@@ -1191,7 +1196,7 @@ export const dataStore = {
       await saveStandaloneDb(db);
       return;
     }
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const { error } = await sb.from('dashboards').delete().eq('id', dash.id).eq('user_id', dash.user_id);
     if (error) throw new DataStoreError(400, error.message);
   },
@@ -1203,7 +1208,7 @@ export const dataStore = {
       return db.conversations[dashboardId] || [];
     }
     const me = await this.getMe(token);
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const { data: convs } = await sb
       .from('ai_conversations')
       .select('id')
@@ -1289,7 +1294,7 @@ export const dataStore = {
       await saveStandaloneDb(db);
       messages = db.conversations[dashboardId];
     } else {
-      const sb = getSupabaseClient(token);
+      const sb = await loadSupabase(token);
       const { data: convs } = await sb
         .from('ai_conversations')
         .select('id')
@@ -1357,7 +1362,7 @@ export const dataStore = {
       return db.reports.map((r) => mapReportRow(r as unknown as Record<string, unknown>));
     }
     const me = await this.getMe(token);
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const { data, error } = await sb
       .from('reports')
       .select('*')
@@ -1423,7 +1428,7 @@ export const dataStore = {
       return mapReportRow(rec as unknown as Record<string, unknown>);
     }
 
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     const { error: upErr } = await sb.storage
       .from(REPORTS_BUCKET)
       .upload(
@@ -1468,7 +1473,7 @@ export const dataStore = {
     let bytes = sp ? await getCachedBytes(sp) : null;
     if (!bytes && isSupabaseConfigured) {
       const me = await this.getMe(token);
-      const sb = getSupabaseClient(token);
+      const sb = await loadSupabase(token);
       if (!sp) {
         const { data: rows } = await sb
           .from('reports')
@@ -1515,7 +1520,7 @@ export const dataStore = {
     }
 
     const me = await this.getMe(token);
-    const sb = getSupabaseClient(token);
+    const sb = await loadSupabase(token);
     if (!sp) {
       const { data: rows } = await sb
         .from('reports')

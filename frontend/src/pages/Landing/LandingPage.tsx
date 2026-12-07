@@ -187,7 +187,7 @@ export function LandingPage() {
         </section>
 
         {/* How it works */}
-        <section id="how-it-works" className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] py-16">
+        <section id="how-it-works" className="below-fold-section border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] py-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
             <h2 className="text-2xl font-bold">How VECTALIS works</h2>
             <p className="mt-2 max-w-2xl text-sm text-[var(--text-secondary)]">
@@ -214,7 +214,7 @@ export function LandingPage() {
         </section>
 
         {/* Features & Comparison */}
-        <section id="features" className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+        <section id="features" className="below-fold-section mx-auto max-w-7xl px-4 py-16 sm:px-6">
           <div className="grid gap-10 lg:grid-cols-2">
             <div>
               <h2 className="text-2xl font-bold">Built for reliable business intelligence</h2>
@@ -279,7 +279,7 @@ export function LandingPage() {
         </section>
 
         {/* FAQ */}
-        <section id="faq" className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] py-16">
+        <section id="faq" className="below-fold-section border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] py-16">
           <div className="mx-auto max-w-3xl px-4 sm:px-6">
             <h2 className="text-2xl font-bold">Frequently asked questions</h2>
             <div className="mt-6 space-y-3">
@@ -309,7 +309,7 @@ export function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-[var(--border-subtle)] py-8 text-center text-xs text-[var(--text-muted)]">
+      <footer className="below-fold-section border-t border-[var(--border-subtle)] py-8 text-center text-xs text-[var(--text-muted)]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           VECTALIS — Turn data into direction. Deterministic analytics with multi-model AI orchestration.
         </div>

@@ -1,14 +1,26 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
-import { AppShell } from '@/components/layout/AppShell';
 import { VectalisMark } from '@/components/brand/VectalisLogo';
-import { DashboardSkeleton } from '@/components/loading';
 import { LandingPage } from '@/pages/Landing/LandingPage';
-import { AuthPage } from '@/pages/Auth/AuthPage';
-import { AuthCallbackPage } from '@/pages/Auth/AuthCallbackPage';
+import { queryClient } from '@/services/queryClientRef';
 
+export { queryClient };
+
+const AuthPage = lazy(() =>
+  import('@/pages/Auth/AuthPage').then((m) => ({ default: m.AuthPage }))
+);
+const AuthCallbackPage = lazy(() =>
+  import('@/pages/Auth/AuthCallbackPage').then((m) => ({ default: m.AuthCallbackPage }))
+);
+const ProtectedWorkspaceShell = lazy(() =>
+  import('@/components/layout/ProtectedWorkspaceShell').then((m) => ({
+    default: m.ProtectedWorkspaceShell,
+  }))
+);
+const DashboardSkeleton = lazy(() =>
+  import('@/components/loading/DashboardSkeleton').then((m) => ({ default: m.DashboardSkeleton }))
+);
 const WorkspacePage = lazy(() =>
   import('@/pages/Workspace/WorkspacePage').then((m) => ({ default: m.WorkspacePage }))
 );
@@ -25,15 +37,17 @@ const SettingsPage = lazy(() =>
   import('@/pages/Settings/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
 
-export const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      staleTime: 30_000,
-      refetchOnWindowFocus: false,
-    },
-  },
-});
+function FullPageLoader({ label = 'Loading VECTALIS...' }: { label?: string }) {
+  return (
+    <div
+      role="status"
+      className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+    >
+      <VectalisMark className="h-9 w-9 motion-safe:animate-pulse" />
+      <p className="text-sm font-medium">{label}</p>
+    </div>
+  );
+}
 
 function RouteLoadingFallback() {
   return (
@@ -42,36 +56,37 @@ function RouteLoadingFallback() {
         <VectalisMark className="h-7 w-7 motion-safe:animate-pulse" />
         <span>Loading VECTALIS workspace module...</span>
       </div>
-      <DashboardSkeleton />
+      <Suspense fallback={null}>
+        <DashboardSkeleton />
+      </Suspense>
     </div>
   );
 }
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, capabilities, ensureCapabilities } = useAuth();
   React.useEffect(() => {
     if (!loading && !user) {
       queryClient.clear();
     }
   }, [loading, user]);
+  React.useEffect(() => {
+    if (user && !capabilities) {
+      void ensureCapabilities().catch(() => null);
+    }
+  }, [user, capabilities, ensureCapabilities]);
   if (loading) {
-    return (
-      <div
-        role="status"
-        className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
-      >
-        <VectalisMark className="h-9 w-9 motion-safe:animate-pulse" />
-        <p className="text-sm font-medium">Restoring VECTALIS session...</p>
-      </div>
-    );
+    return <FullPageLoader label="Restoring VECTALIS session..." />;
   }
   if (!user) {
     return <Navigate to="/auth" replace />;
   }
   return (
-    <AppShell>
-      <Suspense fallback={<RouteLoadingFallback />}>{children}</Suspense>
-    </AppShell>
+    <Suspense fallback={<FullPageLoader label="Loading VECTALIS workspace..." />}>
+      <ProtectedWorkspaceShell>
+        <Suspense fallback={<RouteLoadingFallback />}>{children}</Suspense>
+      </ProtectedWorkspaceShell>
+    </Suspense>
   );
 }
 
@@ -79,8 +94,22 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
-      <Route path="/auth" element={<AuthPage />} />
-      <Route path="/auth/callback" element={<AuthCallbackPage />} />
+      <Route
+        path="/auth"
+        element={
+          <Suspense fallback={<FullPageLoader label="Loading sign-in..." />}>
+            <AuthPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/auth/callback"
+        element={
+          <Suspense fallback={<FullPageLoader label="Completing sign-in..." />}>
+            <AuthCallbackPage />
+          </Suspense>
+        }
+      />
       <Route
         path="/workspace"
         element={
@@ -136,12 +165,10 @@ export function AppRoutes() {
 
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
-      </AuthProvider>
-    </QueryClientProvider>
+    <AuthProvider>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </AuthProvider>
   );
 }

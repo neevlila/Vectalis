@@ -65,7 +65,7 @@ function GoogleIcon() {
 }
 
 export function AuthPage() {
-  const { user, capabilities, login, signup } = useAuth();
+  const { user, capabilities, ensureCapabilities, login, signup } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [mode, setMode] = useState<'login' | 'signup' | 'reset' | 'update_password'>('login');
@@ -81,6 +81,12 @@ export function AuthPage() {
   const loginForm = useForm<LoginForm>({ resolver: zodResolver(loginSchema) });
   const signupForm = useForm<SignupForm>({ resolver: zodResolver(signupSchema) });
   const recoveryForm = useForm<RecoveryPasswordForm>({ resolver: zodResolver(recoveryPasswordSchema) });
+
+  useEffect(() => {
+    if (!capabilities) {
+      void ensureCapabilities().catch(() => null);
+    }
+  }, [capabilities, ensureCapabilities]);
 
   useEffect(() => {
     const hashStr = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
@@ -172,7 +178,9 @@ export function AuthPage() {
     setServerError(null);
     setOauthNotice(null);
 
-    if (capabilities?.google_oauth_enabled) {
+    const activeCapabilities = capabilities ?? (await ensureCapabilities().catch(() => null));
+
+    if (activeCapabilities?.google_oauth_enabled) {
       setOauthBusy(true);
       try {
         const { auth_url } = await api.getGoogleAuthUrl();
@@ -185,7 +193,7 @@ export function AuthPage() {
     }
 
     const supaUrl = (import.meta.env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
-    if (capabilities?.supabase_google_oauth_enabled && supaUrl) {
+    if (activeCapabilities?.supabase_google_oauth_enabled && supaUrl) {
       const redirectTo = encodeURIComponent(`${window.location.origin}/auth/callback`);
       window.location.assign(`${supaUrl}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}`);
       return;

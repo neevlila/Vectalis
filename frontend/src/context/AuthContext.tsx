@@ -1,5 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { api, getStoredToken, setStoredRefreshToken, setStoredToken } from '@/services/apiClient';
+import {
+  getStoredToken,
+  setStoredRefreshToken,
+  setStoredToken,
+} from '@/services/tokenStorage';
 import type { SystemCapabilities, UserProfile } from '@/types/api';
 
 interface AuthContextValue {
@@ -7,6 +11,7 @@ interface AuthContextValue {
   loading: boolean;
   theme: 'dark' | 'light';
   capabilities: SystemCapabilities | null;
+  ensureCapabilities: () => Promise<SystemCapabilities>;
   login: (email: string, password: string) => Promise<void>;
   signup: (email: string, password: string, fullName: string) => Promise<{ requiresEmailConfirmation: boolean; message?: string }>;
   completeTokenLogin: (token: string, refreshToken?: string | null) => Promise<void>;
@@ -38,7 +43,7 @@ function applyThemeClass(theme: 'dark' | 'light', persist = true) {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<boolean>(() => Boolean(getStoredToken()));
   const [theme, setThemeState] = useState<'dark' | 'light'>(resolveInitialTheme);
   const [capabilities, setCapabilities] = useState<SystemCapabilities | null>(null);
   const transitionTimerRef = useRef<number | null>(null);
@@ -62,6 +67,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => media.removeEventListener?.('change', handleOsChange);
   }, [user]);
 
+  const ensureCapabilities = useCallback(async (): Promise<SystemCapabilities> => {
+    const { api } = await import('@/services/apiClient');
+    const caps = await api.getCapabilities();
+    setCapabilities(caps);
+    return caps;
+  }, []);
+
   const refreshUser = useCallback(async () => {
     const token = getStoredToken();
     if (!token) {
@@ -69,7 +81,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
       return;
     }
+    setLoading(true);
     try {
+      const { api } = await import('@/services/apiClient');
       const profile = await api.getMe();
       setUser(profile);
       setThemeState(profile.theme);
@@ -84,11 +98,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void refreshUser();
-    void api.getCapabilities().then(setCapabilities).catch(() => null);
+    if (getStoredToken()) {
+      void refreshUser();
+    }
   }, [refreshUser]);
 
   const login = async (email: string, password: string) => {
+    const { api } = await import('@/services/apiClient');
     const res = await api.login(email, password);
     setStoredToken(res.access_token);
     setStoredRefreshToken(res.refresh_token ?? null);
@@ -97,6 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signup = async (email: string, password: string, fullName: string) => {
+    const { api } = await import('@/services/apiClient');
     const res = await api.signup(email, password, fullName);
     if (res.requires_email_confirmation || !res.access_token) {
       return {
@@ -121,6 +138,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     try {
+      const { api } = await import('@/services/apiClient');
       await api.logout();
     } catch {
       // Clear local session even if server call fails
@@ -144,6 +162,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }, 260);
     if (user) {
       try {
+        const { api } = await import('@/services/apiClient');
         const updated = await api.updateMe({ theme: nextTheme });
         setUser(updated);
       } catch {
@@ -154,7 +173,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, theme, capabilities, login, signup, completeTokenLogin, logout, setTheme, refreshUser }}
+      value={{
+        user,
+        loading,
+        theme,
+        capabilities,
+        ensureCapabilities,
+        login,
+        signup,
+        completeTokenLogin,
+        logout,
+        setTheme,
+        refreshUser,
+      }}
     >
       {children}
     </AuthContext.Provider>

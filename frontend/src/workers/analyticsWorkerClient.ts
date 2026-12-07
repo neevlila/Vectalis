@@ -1,10 +1,3 @@
-import { computeDashboardPayload, computeDatasetInsights } from '@/engines/analyticsEngine';
-import {
-  applyCleaningActionToTable,
-  getTablePreview,
-  parseRawBytesToTable,
-  profileTable,
-} from '@/engines/ingestionEngine';
 import type { TabularDataset } from '@/engines/tableTypes';
 import type {
   ColumnProfile,
@@ -126,6 +119,12 @@ class AnalyticsWorkerClient {
     type: WorkerRequestMessage['type'],
     payload: Record<string, unknown>
   ): Promise<T> {
+    const [{ computeDashboardPayload, computeDatasetInsights }, { applyCleaningActionToTable, getTablePreview, parseRawBytesToTable, profileTable }] =
+      await Promise.all([
+        import('@/engines/analyticsEngine'),
+        import('@/engines/ingestionEngine'),
+      ]);
+
     if (type === 'ingestBytes') {
       const p = payload as {
         datasetId: string;
