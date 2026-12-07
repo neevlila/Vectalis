@@ -288,6 +288,28 @@ export const dataStore = {
     };
   },
 
+  async requestPasswordReset(email: string): Promise<{ message: string }> {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new DataStoreError(400, 'Enter a valid email address.');
+    }
+    if (!isSupabaseConfigured) {
+      return {
+        message: 'Running in standalone local mode. Configure Supabase Auth to dispatch password reset emails.',
+      };
+    }
+    const sb = getSupabaseClient();
+    const redirectTo =
+      typeof window !== 'undefined' ? `${window.location.origin}/auth` : undefined;
+    const { error } = await sb.auth.resetPasswordForEmail(cleanEmail, { redirectTo });
+    if (error) {
+      throw new DataStoreError(400, error.message || 'Unable to send password reset email.');
+    }
+    return {
+      message: `If an account exists for ${cleanEmail}, a password reset link has been sent to your inbox.`,
+    };
+  },
+
   async ensureProfile(
     token: string,
     userId: string,

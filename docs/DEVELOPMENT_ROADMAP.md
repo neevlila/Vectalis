@@ -1,10 +1,12 @@
-# NEXUS BI — Development Roadmap
+# VECTALIS — Development Roadmap
 
-## Phases
-- **Phase 0 — Environment & Docs:** Inspect workspace/runtimes, initialize repository, author core specs and env templates.
-- **Phase 1 — Foundation:** Scaffold FastAPI backend (Python 3.12 `.venv`) and React/Vite/Tailwind frontend with design system tokens.
-- **Phase 2 — Data Ingestion & Analytics Engine:** Implement safe CSV/XLSX/JSON ingestion, profiling, quality metrics, DuckDB/Pandas aggregations, period comparisons, outlier & correlation detection.
-- **Phase 3 — Dashboard & AI Engines:** Implement Pydantic dashboard specs, KPI/chart execution, Gemini structured planner/conversational editor, deterministic fallback, and NVIDIA Nemotron rerank adapter.
-- **Phase 4 — Persistence & Exports:** Implement Supabase SQL migrations + RLS, repository layer (Supabase + local SQLite parity), PDF/Excel/CSV report exports.
-- **Phase 5 — Frontend Application:** Landing page, Auth, Workspace, Data Import & Preview, Dashboard Studio with ECharts & AI Analyst panel, Reports, and Settings.
-- **Phase 6 — Verification & Deployment:** Pytest backend suite, Vitest/RTL frontend suite, live browser verification, Vercel/Render/Supabase configs, and final engineering review.
+## Completed Phases
+- **Phase 0–6 (v1.0 — Legacy Python/Cloudflare Prototype):** Initial FastAPI/Pandas backend on Render (`vectalis-api.onrender.com`), React/Vite/Tailwind/ECharts frontend on Cloudflare Workers, Supabase PostgreSQL schema + RLS.
+- **Phase 7 (v2.0 — Frontend-First Serverless & DuckDB-WASM Migration):**
+  - Migrated ingestion, profiling, cleaning, Parquet conversion, and analytical SQL aggregations into an off-thread Web Worker (`frontend/src/workers/analytics.worker.ts`) powered by `@duckdb/duckdb-wasm`, PapaParse, and SheetJS.
+  - Migrated client persistence (Auth, Datasets, Dashboards, Versions, Conversations, Storage) directly to `@supabase/supabase-js` with offline IndexedDB fallback (`frontend/src/services/dataStore.ts`).
+  - Migrated AI planning, Q&A, multimodal analysis, and OAuth state signing to unified Vercel TypeScript Serverless Functions (`api/**/*.ts`).
+- **Phase 8 (Live Production Audit & Hardening — `audit/live-production-audit`):**
+  - Fixed DuckDB Arrow `DATE_TRUNC` epoch timestamp formatting (`strftime` + numeric `normalizeDateIso` support, `AUD-01`).
+  - Restored interactive password recovery email input and `resetPasswordForEmail` dispatch (`AUD-02`).
+  - Improved primary button WCAG contrast (`#2563eb` / white, `AUD-03`), added `robots.txt`, `sitemap.xml`, canonical/OG/Twitter meta tags, skip links (`AUD-04`), and synchronized documentation (`README.md`, `docs/*`).

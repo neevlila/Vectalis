@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Allow: /auth
+Disallow: /workspace
+Disallow: /upload
+Disallow: /studio
+Disallow: /reports
+Disallow: /settings
+Disallow: /auth/callback
+Disallow: /api/
+
+Sitemap: https://vectalis.vercel.app/sitemap.xml

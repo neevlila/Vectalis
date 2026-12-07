@@ -571,7 +571,7 @@ async function computeKpi(
       const colExpr = quoteIdent(dateCol);
       const valExpr = aggSqlExpr(fallbackCol, kpi.aggregation);
       const periodSql = `
-        SELECT DATE_TRUNC('month', TRY_CAST(${colExpr} AS TIMESTAMP)) AS period, ${valExpr} AS val
+        SELECT strftime(DATE_TRUNC('month', TRY_CAST(${colExpr} AS TIMESTAMP)), '%Y-%m') AS period, ${valExpr} AS val
         FROM ${quoteIdent(runner.tableName)}
         ${whereSql ? `${whereSql} AND` : 'WHERE'} TRY_CAST(${colExpr} AS TIMESTAMP) IS NOT NULL
         GROUP BY 1 ORDER BY 1 ASC
@@ -781,7 +781,7 @@ async function computeChart(
         year: '%Y',
       };
       const q = `
-        SELECT DATE_TRUNC('${grain}', TRY_CAST(${xExpr} AS TIMESTAMP)) AS bucket, ${valExpr} AS metric
+        SELECT strftime(DATE_TRUNC('${grain}', TRY_CAST(${xExpr} AS TIMESTAMP)), '${fmtMap[grain]}') AS bucket, ${valExpr} AS metric
         FROM ${quoteIdent(runner.tableName)}
         ${whereSql ? `${whereSql} AND` : 'WHERE'} TRY_CAST(${xExpr} AS TIMESTAMP) IS NOT NULL
         GROUP BY 1 ORDER BY 1 ASC LIMIT 120
@@ -790,11 +790,9 @@ async function computeChart(
       entries = res
         .filter((r) => r.bucket !== null)
         .map((r) => {
-          const iso = normalizeDateIso(r.bucket) || String(r.bucket);
-          const { sortKey, label } = truncateDateBucket(iso, grain);
-          void fmtMap;
+          const label = String(r.bucket);
           const mVal = r.metric === null || r.metric === undefined ? 0 : roundTo(Number(r.metric), 2);
-          return { bucket: sortKey, label, metric: Number.isFinite(mVal) ? mVal : 0 };
+          return { bucket: label, label, metric: Number.isFinite(mVal) ? mVal : 0 };
         });
     } else {
       const grouped = new Map<string, { label: string; vals: CellValue[] }>();

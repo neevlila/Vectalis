@@ -61,6 +61,8 @@ export function AuthPage() {
   const [oauthNotice, setOauthNotice] = useState<string | null>(null);
   const [oauthBusy, setOauthBusy] = useState(false);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
 
   const loginForm = useForm<LoginForm>({ resolver: zodResolver(loginSchema) });
   const signupForm = useForm<SignupForm>({ resolver: zodResolver(signupSchema) });
@@ -130,17 +132,36 @@ export function AuthPage() {
     }
 
     setOauthNotice(
-      'Google OAuth is not configured yet. Add GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET in backend/.env, or enable Google in Supabase Auth and set SUPABASE_GOOGLE_OAUTH_ENABLED=true.'
+      'Google OAuth is not configured yet. Add GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET in your Vercel project Environment Variables, or enable Google in Supabase Auth and set SUPABASE_GOOGLE_OAUTH_ENABLED=true.'
     );
+  };
+
+  const handlePasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setServerError(null);
+    setResetNotice(null);
+    setResetBusy(true);
+    try {
+      const res = await api.requestPasswordReset(resetEmail);
+      setResetNotice(res.message);
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : 'Unable to send password reset email.');
+    } finally {
+      setResetBusy(false);
+    }
   };
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--bg-canvas)] px-4 py-12">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <Link to="/" className="mb-6 flex items-center">
         <VectalisLogo size="lg" showTagline />
       </Link>
 
-      <Card className="w-full max-w-md p-6 sm:p-8">
+      <main id="main-content" className="w-full max-w-md">
+      <Card className="w-full p-6 sm:p-8">
         <div className="mb-6 flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1">
           <button
             type="button"
@@ -280,29 +301,43 @@ export function AuthPage() {
         )}
 
         {mode === 'reset' && (
-          <div className="space-y-4 text-sm">
+          <form onSubmit={(e) => void handlePasswordReset(e)} className="space-y-4 text-sm">
             <p className="text-[var(--text-secondary)]">
-              When Supabase Auth is configured in production, password reset links are dispatched to your verified email address.
-              In local standalone mode, create a new workspace account or rotate credentials via your administrator.
+              Enter your account email and we will dispatch a password recovery link via Supabase Auth.
             </p>
-            {resetNotice && <p className="text-xs text-[var(--status-positive)]">{resetNotice}</p>}
-            <Button
-              variant="secondary"
-              className="w-full"
-              onClick={() => setResetNotice('If Supabase SMTP is configured, check your inbox for a recovery link.')}
-            >
-              Request Recovery Instructions
+            <Input
+              label="Recovery email"
+              type="email"
+              autoComplete="email"
+              placeholder="analyst@company.com"
+              value={resetEmail}
+              onChange={(e) => setResetEmail(e.target.value)}
+              required
+            />
+            {resetNotice && (
+              <p role="status" className="text-xs text-[var(--status-positive)]">
+                {resetNotice}
+              </p>
+            )}
+            <Button type="submit" variant="secondary" className="w-full" disabled={resetBusy}>
+              {resetBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+              Send Password Reset Email
             </Button>
             <button
               type="button"
-              onClick={() => setMode('login')}
+              onClick={() => {
+                setServerError(null);
+                setResetNotice(null);
+                setMode('login');
+              }}
               className="block w-full text-center text-xs text-[var(--accent-primary)] cursor-pointer"
             >
               Back to Sign in
             </button>
-          </div>
+          </form>
         )}
       </Card>
+      </main>
     </div>
   );
 }

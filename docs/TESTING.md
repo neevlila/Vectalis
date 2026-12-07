@@ -1,21 +1,33 @@
-# NEXUS BI — Testing Strategy
+# VECTALIS — Testing & Verification Guide
 
-## 1. Backend Testing (`pytest`)
-Located in `backend/tests/`:
-- **Ingestion & Profiling:** CSV, XLSX, JSON parsing; invalid formats; empty/malformed files; duplicate columns; mixed types; missing values & duplicate detection; pagination; explicit cleaning.
-- **Deterministic Analytics:** Known-value verification for KPI aggregations, grouped charts, time-series trends, period-over-period percentage changes, top/bottom performers, outlier detection, and correlations.
-- **Dashboard & AI Validation:** Pydantic schema validation, invalid column rejection, prompt-injection resilience, Gemini mocked/error/timeout handling, deterministic fallback, and NVIDIA Nemotron reranking enabled/disabled/error degradation.
-- **Security & Isolation:** Signup/login, cross-user access denial (403/404), path traversal rejection, oversized file rejection.
-- **Report Exports:** PDF, XLSX, and CSV generation and verification of numeric values against computed dashboard state.
+## 1. Automated Test Suites
 
-## 2. Frontend Testing (`vitest` + React Testing Library)
-Located in `frontend/src/__tests__/`:
-- Routing and protected route redirects.
-- Auth forms validation and submission.
-- File upload validation and error states.
-- Dashboard Studio rendering (KPIs, chart wrappers, global filters, chart-type switching).
-- AI Analyst panel interactions and dashboard updates.
-- Responsive layout checks.
+### Serverless API Suite (Node Test Runner + TypeScript)
+```bash
+npm run test:api
+```
+Compiles `tsconfig.test.json` and runs `api/__tests__/serverless.test.ts` covering:
+- `GET /api/health`
+- `GET /api/v1/system/capabilities` (secret redaction + limits)
+- `POST /api/v1/ai/dashboard` (auth enforcement + deterministic plan fallback)
+- `POST /api/v1/ai/ask` (grounded Q&A + dashboard patch edits)
+- `api/_lib/googleOAuth` signed JWT state & origin clamping
 
-## 3. End-to-End Verification
-- Live backend (`uvicorn`) + frontend (`vite` / production preview) verified with real sample datasets (`sample_datasets/`).
+### Frontend Unit, Engine Parity, Exporter & Benchmark Suites (Vitest)
+```bash
+npm --prefix frontend test -- --run
+```
+Runs 4 test suites (`27` tests):
+- `frontend/src/__tests__/App.test.tsx` (`12` tests): Landing page, theme toggle, FAQ, auth redirect/validation/visibility/password recovery, Studio KPI/chart controls, scatter/histogram switching, settings permissions, responsive sidebar/drawer, loading states, legacy keepalive unit test.
+- `frontend/src/__tests__/engines.parity.test.ts` (`6` tests): CSV/XLSX/JSON ingestion parity, aggregations (`sum`, `avg`, `median`, `min`, `max`, `count_distinct`, MoM delta), scatter/histogram, interactive cleaning (`drop_duplicates`, median/mode imputation, `revert_to_raw`), magic-byte rejection, numeric epoch date normalization (`AUD-01` regression guard).
+- `frontend/src/__tests__/reportExporter.test.ts` (`3` tests): Client-side CSV, XLSX (`PK` OOXML signature), and PDF (`%PDF` header) export validation.
+- `frontend/src/__tests__/scale.benchmark.test.ts` (`6` tests): Synthetic ground-truth statistics parity + `100`, `1,000`, `10,000`, `50,000`, and `100,000`-row performance benchmarks.
+
+### Full Build & Typecheck
+```bash
+npm run typecheck
+```
+Verifies root `tsconfig.json` and builds `frontend/dist` (`tsc -b && vite build`).
+
+## 2. Live Browser & DuckDB-WASM Verification
+The compiled analytics Web Worker (`frontend/dist/assets/analytics.worker-*.js`) and DuckDB-WASM bundle (`duckdb-eh-*.wasm`) can be tested interactively using `vite preview` + Chromium Playwright automation to verify Parquet write/read round-trips, `strftime(DATE_TRUNC(...))` bucketing, and Web Worker heap behavior.

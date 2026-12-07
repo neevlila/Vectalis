@@ -121,6 +121,11 @@ export function normalizeDateIso(raw: unknown): string | null {
   if (raw instanceof Date) {
     return Number.isNaN(raw.getTime()) ? null : raw.toISOString();
   }
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw)) return null;
+    const dt = new Date(raw);
+    return Number.isNaN(dt.getTime()) ? null : dt.toISOString();
+  }
   const s = String(raw).trim();
   if (!s) return null;
 

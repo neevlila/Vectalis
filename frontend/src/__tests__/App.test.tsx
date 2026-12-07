@@ -964,4 +964,29 @@ describe('VECTALIS Frontend', () => {
     );
     await Promise.all(waited);
   });
+
+  it('supports interactive Password Recovery form and dispatches reset request cleanly', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () =>
+        new Response(JSON.stringify({ gemini_enabled: false, google_oauth_enabled: false }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+    );
+    window.history.pushState({}, '', '/auth');
+    render(<App />);
+
+    await userEvent.click(screen.getByRole('button', { name: /Forgot your password\?/i }));
+    const emailInput = screen.getByLabelText(/Recovery email/i);
+    await userEvent.type(emailInput, 'analyst@vectalis.test');
+    await userEvent.click(screen.getByRole('button', { name: /Send Password Reset Email/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /standalone local mode|password reset link/i
+      );
+    });
+  });
 });

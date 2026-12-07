@@ -275,6 +275,15 @@ export const api = {
       body: JSON.stringify({ access_token }),
     }),
 
+  requestPasswordReset: async (email: string) => {
+    try {
+      return await dataStore.requestPasswordReset(email);
+    } catch (err) {
+      if (err instanceof DataStoreError) throw new ApiError(err.status, err.message);
+      throw err;
+    }
+  },
+
   logout: async () => ({ status: 'logged_out' }),
 
   getMe: () => withSession((token) => dataStore.getMe(token)),
