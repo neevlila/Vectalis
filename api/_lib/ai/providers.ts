@@ -102,8 +102,7 @@ export async function callGeminiStructured<T>(
   systemPrompt: string,
   userPrompt: string,
   mode: 'dashboard' | 'conversational',
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  schema: z.ZodType<T, any, any>
+  schema: z.ZodType<T>
 ): Promise<ProviderCallOutcome<T>> {
   if (!cfg.geminiApiKey) {
     return {
@@ -195,8 +194,7 @@ export async function callNvidiaChatCompletion<T>(params: {
   temperature?: number;
   maxTokens?: number;
   timeoutMs?: number;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  schema?: z.ZodType<T, any, any>;
+  schema?: z.ZodType<T>;
   extraPayload?: Record<string, unknown>;
 }): Promise<ProviderCallOutcome<T>> {
   const {

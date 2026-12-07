@@ -29,6 +29,18 @@ const signupSchema = z
 type LoginForm = z.infer<typeof loginSchema>;
 type SignupForm = z.infer<typeof signupSchema>;
 
+const recoveryPasswordSchema = z
+  .object({
+    password: z.string().min(8, 'Password must be at least 8 characters'),
+    confirm_password: z.string().min(1, 'Please confirm your new password'),
+  })
+  .refine((data) => data.password === data.confirm_password, {
+    message: 'Passwords do not match',
+    path: ['confirm_password'],
+  });
+
+type RecoveryPasswordForm = z.infer<typeof recoveryPasswordSchema>;
+
 function GoogleIcon() {
   return (
     <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -56,19 +68,69 @@ export function AuthPage() {
   const { user, capabilities, login, signup } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [mode, setMode] = useState<'login' | 'signup' | 'reset'>('login');
+  const [mode, setMode] = useState<'login' | 'signup' | 'reset' | 'update_password'>('login');
   const [serverError, setServerError] = useState<string | null>(null);
   const [oauthNotice, setOauthNotice] = useState<string | null>(null);
   const [oauthBusy, setOauthBusy] = useState(false);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
+  const [recoverySession, setRecoverySession] = useState<{ access_token: string; refresh_token?: string } | null>(null);
+  const [verifyingRecovery, setVerifyingRecovery] = useState(false);
 
   const loginForm = useForm<LoginForm>({ resolver: zodResolver(loginSchema) });
   const signupForm = useForm<SignupForm>({ resolver: zodResolver(signupSchema) });
+  const recoveryForm = useForm<RecoveryPasswordForm>({ resolver: zodResolver(recoveryPasswordSchema) });
 
   useEffect(() => {
-    const errParam = searchParams.get('error');
+    const hashStr = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+    const hashParams = new URLSearchParams(hashStr);
+    const errParam =
+      searchParams.get('error_description') ||
+      searchParams.get('error') ||
+      hashParams.get('error_description') ||
+      hashParams.get('error');
+
     if (errParam) {
       setServerError(errParam);
+      if (hashParams.get('type') === 'recovery' || searchParams.get('type') === 'recovery') {
+        setMode('reset');
+      }
+      return;
+    }
+
+    const type = hashParams.get('type') || searchParams.get('type');
+    const accessToken = hashParams.get('access_token');
+    const refreshToken = hashParams.get('refresh_token');
+    const tokenHash = searchParams.get('token_hash');
+    const code = searchParams.get('code');
+
+    if (type === 'recovery' && (accessToken || tokenHash || code)) {
+      let active = true;
+      setVerifyingRecovery(true);
+      setMode('update_password');
+      void api
+        .verifyRecoverySession({ accessToken, refreshToken, tokenHash, code })
+        .then((session) => {
+          if (!active) return;
+          setRecoverySession(session);
+          window.history.replaceState(null, '', '/auth');
+        })
+        .catch((err) => {
+          if (!active) return;
+          setServerError(
+            err instanceof Error
+              ? err.message
+              : 'Password recovery link is invalid or has expired. Request a new link below.'
+          );
+          setMode('reset');
+        })
+        .finally(() => {
+          if (active) setVerifyingRecovery(false);
+        });
+      return () => {
+        active = false;
+      };
     }
   }, [searchParams]);
 
@@ -130,17 +192,58 @@ export function AuthPage() {
     }
 
     setOauthNotice(
-      'Google OAuth is not configured yet. Add GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET in backend/.env, or enable Google in Supabase Auth and set SUPABASE_GOOGLE_OAUTH_ENABLED=true.'
+      'Google OAuth is not configured yet. Add GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET in your Vercel project Environment Variables, or enable Google in Supabase Auth and set SUPABASE_GOOGLE_OAUTH_ENABLED=true.'
     );
+  };
+
+  const handlePasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setServerError(null);
+    setResetNotice(null);
+    setResetBusy(true);
+    try {
+      const res = await api.requestPasswordReset(resetEmail);
+      setResetNotice(res.message);
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : 'Unable to send password reset email.');
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const onUpdateRecoveredPassword = async (values: RecoveryPasswordForm) => {
+    if (!recoverySession) {
+      setServerError('Recovery session has expired. Request a new password reset email.');
+      setMode('reset');
+      return;
+    }
+    setServerError(null);
+    try {
+      await api.updateRecoveredPassword(
+        recoverySession.access_token,
+        recoverySession.refresh_token,
+        values.password
+      );
+      setRecoverySession(null);
+      recoveryForm.reset();
+      setOauthNotice('Your password has been updated. Sign in with your new password.');
+      setMode('login');
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : 'Unable to update password.');
+    }
   };
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--bg-canvas)] px-4 py-12">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <Link to="/" className="mb-6 flex items-center">
         <VectalisLogo size="lg" showTagline />
       </Link>
 
-      <Card className="w-full max-w-md p-6 sm:p-8">
+      <main id="main-content" className="w-full max-w-md">
+      <Card className="w-full p-6 sm:p-8">
         <div className="mb-6 flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1">
           <button
             type="button"
@@ -182,7 +285,7 @@ export function AuthPage() {
           </div>
         )}
 
-        {mode !== 'reset' && (
+        {mode !== 'reset' && mode !== 'update_password' && (
           <div className="mb-5 space-y-4">
             <button
               type="button"
@@ -280,29 +383,82 @@ export function AuthPage() {
         )}
 
         {mode === 'reset' && (
-          <div className="space-y-4 text-sm">
+          <form onSubmit={(e) => void handlePasswordReset(e)} className="space-y-4 text-sm">
             <p className="text-[var(--text-secondary)]">
-              When Supabase Auth is configured in production, password reset links are dispatched to your verified email address.
-              In local standalone mode, create a new workspace account or rotate credentials via your administrator.
+              Enter your account email and we will dispatch a password recovery link via Supabase Auth.
             </p>
-            {resetNotice && <p className="text-xs text-[var(--status-positive)]">{resetNotice}</p>}
-            <Button
-              variant="secondary"
-              className="w-full"
-              onClick={() => setResetNotice('If Supabase SMTP is configured, check your inbox for a recovery link.')}
-            >
-              Request Recovery Instructions
+            <Input
+              label="Recovery email"
+              type="email"
+              autoComplete="email"
+              placeholder="analyst@company.com"
+              value={resetEmail}
+              onChange={(e) => setResetEmail(e.target.value)}
+              required
+            />
+            {resetNotice && (
+              <p role="status" className="text-xs text-[var(--status-positive)]">
+                {resetNotice}
+              </p>
+            )}
+            <Button type="submit" variant="secondary" className="w-full" disabled={resetBusy}>
+              {resetBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+              Send Password Reset Email
             </Button>
             <button
               type="button"
-              onClick={() => setMode('login')}
+              onClick={() => {
+                setServerError(null);
+                setResetNotice(null);
+                setMode('login');
+              }}
               className="block w-full text-center text-xs text-[var(--accent-primary)] cursor-pointer"
             >
               Back to Sign in
             </button>
-          </div>
+          </form>
+        )}
+
+        {mode === 'update_password' && (
+          <form onSubmit={recoveryForm.handleSubmit(onUpdateRecoveredPassword)} className="space-y-4">
+            <h1 className="text-base font-semibold text-[var(--text-primary)]">Set a new password</h1>
+            {verifyingRecovery ? (
+              <div className="flex items-center gap-2 py-4 text-sm text-[var(--text-secondary)]">
+                <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-primary)]" />
+                Verifying recovery link...
+              </div>
+            ) : (
+              <>
+                <Input
+                  label="New password"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Minimum 8 characters"
+                  error={recoveryForm.formState.errors.password?.message}
+                  {...recoveryForm.register('password')}
+                />
+                <Input
+                  label="Confirm new password"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Re-enter your new password"
+                  error={recoveryForm.formState.errors.confirm_password?.message}
+                  {...recoveryForm.register('confirm_password')}
+                />
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={recoveryForm.formState.isSubmitting || !recoverySession}
+                >
+                  {recoveryForm.formState.isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Update Password
+                </Button>
+              </>
+            )}
+          </form>
         )}
       </Card>
+      </main>
     </div>
   );
 }

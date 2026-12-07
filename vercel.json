@@ -40,7 +40,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api(?:/|$)|assets(?:/|$)|brand(?:/|$)|.*\\.(?:wasm|js|mjs|css|png|jpg|jpeg|webp|svg|ico|json|webmanifest|map|txt)$).*)",
+      "source": "/((?!api(?:/|$)|assets(?:/|$)|brand(?:/|$)|.*\\.(?:wasm|js|mjs|css|png|jpg|jpeg|webp|svg|ico|json|webmanifest|map|txt|xml)$).*)",
       "destination": "/index.html"
     }
   ]

@@ -17,7 +17,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const base =
       'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none cursor-pointer min-h-[36px]';
     const variants: Record<string, string> = {
-      primary: 'bg-[var(--accent-primary)] text-white hover:bg-[var(--accent-primary-hover)]',
+      primary: 'bg-[#2563eb] text-white hover:bg-[#1d4ed8]',
       secondary:
         'bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)]',
       outline:

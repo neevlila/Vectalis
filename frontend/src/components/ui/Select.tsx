@@ -97,7 +97,7 @@ export function Select({
     const spaceAbove = rect.top - gap - 12;
     const openUpward = spaceBelow < 180 && spaceAbove > spaceBelow;
     const maxHeight = Math.max(140, Math.min(272, openUpward ? spaceAbove : spaceBelow));
-    const menuWidth = Math.min(Math.max(rect.width, 180), viewportW - 24);
+    const menuWidth = Math.min(Math.max(rect.width, 240), viewportW - 24);
     const left = Math.max(12, Math.min(rect.left, viewportW - menuWidth - 12));
     const top = openUpward ? Math.max(12, rect.top - gap) : rect.bottom + gap;
 
@@ -200,13 +200,14 @@ export function Select({
         }}
         onKeyDown={handleKeyDown}
         className={cn(
-          'group inline-flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-medium text-[var(--text-primary)] shadow-xs transition-[border-color,background-color,box-shadow] duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-elevated)]/60 focus-visible:border-[var(--accent-primary)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer',
+          'group inline-flex min-w-0 max-w-full items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-medium text-[var(--text-primary)] shadow-xs transition-[border-color,background-color,box-shadow] duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-elevated)]/60 focus-visible:border-[var(--accent-primary)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer',
           sizeClasses,
           open && 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/20',
           className
         )}
+        title={selectedOption ? selectedOption.label : placeholder}
       >
-        <span className={cn('truncate text-left', !selectedOption && 'text-[var(--text-muted)]')}>
+        <span className={cn('min-w-0 flex-1 truncate text-left', !selectedOption && 'text-[var(--text-muted)]')}>
           {selectedOption ? selectedOption.label : placeholder}
         </span>
         <ChevronDown
@@ -264,9 +265,9 @@ export function Select({
                   )}
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="truncate">{opt.label}</div>
+                    <div className="break-words leading-snug">{opt.label}</div>
                     {opt.description && (
-                      <div className="truncate text-[11px] font-normal text-[var(--text-muted)]">
+                      <div className="mt-0.5 break-words text-[11px] font-normal leading-snug text-[var(--text-muted)]">
                         {opt.description}
                       </div>
                     )}

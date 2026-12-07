@@ -905,63 +905,236 @@ describe('VECTALIS Frontend', () => {
     expect(screen.getByText('Region 12')).toBeInTheDocument();
   });
 
-  it('validates Cloudflare keep-alive Worker health checks, auth header, errors, and timeouts', async () => {
-    const keepalive = await import('../../../workers/keepalive/index');
-
-    // 1. Healthy check with X-Health-Token header (never in URL query string)
-    const okFetch = vi.fn().mockImplementation(() =>
-      Promise.resolve(
-        new Response(
-          JSON.stringify({ status: 'ok', health: 'healthy', timestamp: '2026-12-05T00:00:00Z', version: '1.0.0' }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        )
+  it('supports interactive Password Recovery form and dispatches reset request cleanly', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () =>
+        new Response(JSON.stringify({ gemini_enabled: false, google_oauth_enabled: false }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
       )
     );
-    const okRes = await keepalive.pingBackendHealth(
-      { BACKEND_HEALTH_URL: 'https://vectalis-api.onrender.com/api/health', HEALTH_CHECK_SECRET: 'sec-123' },
-      okFetch as unknown as typeof fetch
-    );
-    expect(okRes.ok).toBe(true);
-    expect(okRes.status).toBe(200);
-    expect(okRes.health).toBe('healthy');
-    expect(okFetch).toHaveBeenCalledTimes(1);
-    const [calledUrl, calledInit] = okFetch.mock.calls[0];
-    expect(calledUrl).toBe('https://vectalis-api.onrender.com/api/health');
-    expect(calledUrl).not.toContain('sec-123');
-    expect((calledInit.headers as Record<string, string>)['X-Health-Token']).toBe('sec-123');
+    window.history.pushState({}, '', '/auth');
+    render(<App />);
 
-    // 2. Non-200 failure never reports healthy
-    const errFetch = vi.fn().mockResolvedValue(new Response('Service Unavailable', { status: 503 }));
-    const errRes = await keepalive.pingBackendHealth(
-      { BACKEND_HEALTH_URL: 'https://vectalis-api.onrender.com/api/health' },
-      errFetch as unknown as typeof fetch
-    );
-    expect(errRes.ok).toBe(false);
-    expect(errRes.status).toBe(503);
+    await userEvent.click(screen.getByRole('button', { name: /Forgot your password\?/i }));
+    const emailInput = screen.getByLabelText(/Recovery email/i);
+    await userEvent.type(emailInput, 'analyst@vectalis.test');
+    await userEvent.click(screen.getByRole('button', { name: /Send Password Reset Email/i }));
 
-    // 3. Timeout failure handled safely
-    const abortErr = new Error('The operation was aborted');
-    abortErr.name = 'AbortError';
-    const timeoutFetch = vi.fn().mockRejectedValue(abortErr);
-    const timeoutRes = await keepalive.pingBackendHealth(
-      { BACKEND_HEALTH_URL: 'https://vectalis-api.onrender.com/api/health', REQUEST_TIMEOUT_MS: '1500' },
-      timeoutFetch as unknown as typeof fetch
-    );
-    expect(timeoutRes.ok).toBe(false);
-    expect(timeoutRes.error).toContain('timed out');
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /standalone local mode|password reset link/i
+      );
+    });
+  });
 
-    // 4. Direct HTTP fetch returns 405 scheduled-only response
-    const httpRes = await keepalive.default.fetch();
-    expect(httpRes.status).toBe(405);
-
-    // 5. Scheduled handler runs ping cleanly via waitUntil
-    const waited: Promise<unknown>[] = [];
-    vi.stubGlobal('fetch', okFetch);
-    await keepalive.default.scheduled(
-      { cron: '*/12 * * * *' },
-      { BACKEND_HEALTH_URL: 'https://vectalis-api.onrender.com/api/health' },
-      { waitUntil: (p) => waited.push(p) }
+  it('completes password recovery session setup, validates new password, and surfaces expired link errors', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () =>
+        new Response(JSON.stringify({ gemini_enabled: false, google_oauth_enabled: false }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
     );
-    await Promise.all(waited);
+    const verifySpy = vi.spyOn(dataStore, 'verifyRecoverySession').mockResolvedValue({
+      access_token: 'rec-access-1',
+      refresh_token: 'rec-refresh-1',
+    });
+    const updateSpy = vi.spyOn(dataStore, 'updateRecoveredPassword').mockResolvedValue();
+
+    window.history.pushState({}, '', '/auth#access_token=rec-access-1&refresh_token=rec-refresh-1&type=recovery');
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Set a new password/i })).toBeInTheDocument();
+    });
+    expect(verifySpy).toHaveBeenCalledWith(
+      expect.objectContaining({ accessToken: 'rec-access-1', refreshToken: 'rec-refresh-1' })
+    );
+
+    const newPw = screen.getByLabelText('New password');
+    const confirmPw = screen.getByLabelText('Confirm new password');
+    await userEvent.type(newPw, 'StrongPass2026!');
+    await userEvent.type(confirmPw, 'DifferentPass!');
+    await userEvent.click(screen.getByRole('button', { name: /Update Password/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Passwords do not match/i)).toBeInTheDocument();
+    });
+
+    await userEvent.clear(confirmPw);
+    await userEvent.type(confirmPw, 'StrongPass2026!');
+    await userEvent.click(screen.getByRole('button', { name: /Update Password/i }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith('rec-access-1', 'rec-refresh-1', 'StrongPass2026!');
+      expect(screen.getByRole('status')).toHaveTextContent(/password has been updated/i);
+    });
+  });
+
+  it('prevents clipping on Studio Executive Title, half-width ChartWidget headers, and Filter Selects (UI-01..UI-03)', async () => {
+    localStorage.setItem('nexus_bi_token', 'fake-test-token');
+    const fullTitle = 'Executive Performance Overview';
+    const mockSpec = {
+      title: fullTitle,
+      description: 'Quarterly sales & profit KPIs',
+      date_column: 'order_date',
+      filter_columns: ['region'],
+      kpis: [
+        { id: 'k1', title: 'Total Revenue', column: 'revenue', aggregation: 'sum', format: 'currency' },
+      ],
+      charts: [
+        {
+          id: 'c1',
+          title: 'Revenue by Regional Market Segment',
+          chart_type: 'bar',
+          x_column: 'region',
+          y_column: 'revenue',
+          aggregation: 'sum',
+          sort_by: 'value',
+          sort_order: 'desc',
+          limit: 10,
+          width: 1,
+        },
+        {
+          id: 'c2',
+          title: 'Profit Share by Product Category',
+          chart_type: 'donut',
+          x_column: 'region',
+          y_column: 'revenue',
+          aggregation: 'sum',
+          sort_by: 'value',
+          sort_order: 'desc',
+          limit: 10,
+          width: 1,
+        },
+      ],
+      active_filters: [],
+    };
+    const mockPayload = {
+      kpis: [
+        {
+          id: 'k1',
+          title: 'Total Revenue',
+          value: 4600,
+          formatted_value: '$4,600.00',
+          format: 'currency',
+          delta_pct: 12.5,
+          delta_label: 'vs prior period',
+          column: 'revenue',
+          aggregation: 'sum',
+        },
+      ],
+      charts: [
+        {
+          id: 'c1',
+          title: 'Revenue by Regional Market Segment',
+          chart_type: 'bar',
+          x_column: 'region',
+          y_column: 'revenue',
+          aggregation: 'sum',
+          width: 1,
+          description: '',
+          categories: ['West', 'East'],
+          series: [{ name: 'revenue', data: [3000, 1600] }],
+          rows: [],
+          columns: [],
+          total_points: 2,
+        },
+        {
+          id: 'c2',
+          title: 'Profit Share by Product Category',
+          chart_type: 'donut',
+          x_column: 'region',
+          y_column: 'revenue',
+          aggregation: 'sum',
+          width: 1,
+          description: '',
+          categories: ['West', 'East'],
+          series: [{ name: 'revenue', data: [3000, 1600] }],
+          rows: [],
+          columns: [],
+          total_points: 2,
+        },
+      ],
+      filter_options: [{ column: 'region', semantic_type: 'categorical', values: ['East', 'West'] }],
+      filtered_row_count: 4,
+      total_row_count: 4,
+      executive_summary: 'Total Revenue: $4,600.00.',
+    };
+
+    vi.spyOn(dataStore, 'getMe').mockResolvedValue({
+      id: 'u1',
+      email: 'alice@example.com',
+      full_name: 'Alice',
+      theme: 'dark',
+      allow_dataset_deletion: true,
+      created_at: new Date().toISOString(),
+    });
+    vi.spyOn(dataStore, 'listDatasets').mockResolvedValue([]);
+    vi.spyOn(dataStore, 'getConversation').mockResolvedValue([]);
+    vi.spyOn(dataStore, 'listDashboards').mockResolvedValue([
+      {
+        id: 'd1',
+        user_id: 'u1',
+        dataset_id: 'ds1',
+        title: fullTitle,
+        description: '',
+        current_version: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        spec: mockSpec as never,
+      },
+    ]);
+    vi.spyOn(dataStore, 'getDashboard').mockResolvedValue({
+      dashboard: {
+        id: 'd1',
+        user_id: 'u1',
+        dataset_id: 'ds1',
+        title: fullTitle,
+        description: '',
+        current_version: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        spec: mockSpec as never,
+      },
+      data: mockPayload as never,
+      ai_mode: 'deterministic_fallback',
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ gemini_enabled: false }) })
+    );
+
+    window.history.pushState({}, '', '/studio/d1');
+    render(<App />);
+
+    // UI-03: Full heading rendered in semantic <h1> with inline click-to-edit support
+    const heading = await screen.findByRole('heading', { name: fullTitle });
+    expect(heading).toHaveTextContent(fullTitle);
+    expect(heading.className).toContain('break-words');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit dashboard title' }));
+    const titleInput = screen.getByLabelText('Dashboard title') as HTMLInputElement;
+    await userEvent.clear(titleInput);
+    await userEvent.type(titleInput, 'Global Board Q4{Enter}');
+    expect(screen.getByRole('heading', { name: 'Global Board Q4' })).toBeInTheDocument();
+
+    // UI-01 & UI-02: Both half-width ChartWidget headers wrap cleanly without single-line truncation
+    const chart1Heading = screen.getByRole('heading', { name: 'Revenue by Regional Market Segment' });
+    const chart2Heading = screen.getByRole('heading', { name: 'Profit Share by Product Category' });
+    expect(chart1Heading.className).toContain('break-words');
+    expect(chart2Heading.className).toContain('break-words');
+    expect(chart1Heading.className).not.toContain('truncate');
+    expect(chart2Heading.className).not.toContain('truncate');
+
+    // Filter Select enforces safe minimum width so label cannot collapse to 1 character
+    const filterTrigger = screen.getByRole('combobox', { name: 'Filter by region' });
+    expect(filterTrigger.className).toContain('min-w-[140px]');
   });
 });

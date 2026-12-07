@@ -8,6 +8,7 @@ import {
   History,
   LayoutDashboard,
   Loader2,
+  Pencil,
   Plus,
   Save,
   Sparkles,
@@ -54,6 +55,8 @@ export function DashboardStudioPage() {
   const [messages, setMessages] = useState<AIMessageRecord[]>([]);
   const [loadingDash, setLoadingDash] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const titleDraftBeforeEditRef = React.useRef<string>('');
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [lastAiQuestion, setLastAiQuestion] = useState<string | null>(null);
@@ -527,35 +530,81 @@ export function DashboardStudioPage() {
   return (
     <div className="space-y-5">
       {/* Studio Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 sm:gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-[min(100%,280px)] flex-1 flex-col gap-2">
           {spec ? (
-            <input
-              aria-label="Dashboard title"
-              value={spec.title}
-              onChange={(e) => setSpec({ ...spec, title: e.target.value })}
-              className="w-full min-w-0 rounded-lg border border-transparent bg-transparent px-2 py-1 text-lg font-bold hover:border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-surface)] focus:outline-none sm:w-auto sm:min-w-[220px] sm:text-xl"
-            />
+            editingTitle ? (
+              <div className="flex max-w-xl items-center gap-2">
+                <input
+                  aria-label="Dashboard title"
+                  autoFocus
+                  value={spec.title}
+                  onChange={(e) => setSpec({ ...spec, title: e.target.value })}
+                  onBlur={() => setEditingTitle(false)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      setEditingTitle(false);
+                    } else if (e.key === 'Escape') {
+                      setSpec({ ...spec, title: titleDraftBeforeEditRef.current });
+                      setEditingTitle(false);
+                    }
+                  }}
+                  className="w-full min-w-0 rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-surface)] px-2.5 py-1 text-lg font-bold text-[var(--text-primary)] focus:outline-none sm:text-xl"
+                />
+              </div>
+            ) : (
+              <div className="flex min-w-0 items-start gap-2">
+                <h1
+                  title={spec.title}
+                  onClick={() => {
+                    titleDraftBeforeEditRef.current = spec.title;
+                    setEditingTitle(true);
+                  }}
+                  className="min-w-0 break-words text-lg font-bold leading-snug text-[var(--text-primary)] sm:text-xl cursor-text"
+                >
+                  {spec.title || 'Untitled Dashboard'}
+                </h1>
+                <button
+                  type="button"
+                  aria-label="Edit dashboard title"
+                  title="Rename dashboard"
+                  onClick={() => {
+                    titleDraftBeforeEditRef.current = spec.title;
+                    setEditingTitle(true);
+                  }}
+                  className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-elevated)] hover:text-[var(--text-primary)]"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )
           ) : (
             <h1 className="text-xl font-bold">Dashboard Studio</h1>
           )}
 
-          {dashboardsQ.data && dashboardsQ.data.length > 1 && (
-            <Select
-              size="sm"
-              aria-label="Switch dashboard"
-              value={activeDashId}
-              onChange={(val) => navigate(`/studio/${val}`)}
-              options={dashboardsQ.data.map((d) => ({
-                value: d.id,
-                label: d.title,
-                description: `v${d.current_version} • ${d.spec.charts.length} charts`,
-              }))}
-              className="w-full sm:w-auto sm:min-w-[180px]"
-            />
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {dashboardsQ.data && dashboardsQ.data.length > 1 && (
+              <Select
+                size="sm"
+                aria-label="Switch dashboard"
+                value={activeDashId}
+                onChange={(val) => navigate(`/studio/${val}`)}
+                options={dashboardsQ.data.map((d) => ({
+                  value: d.id,
+                  label: d.title,
+                  description: `v${d.current_version} • ${d.spec.charts.length} charts`,
+                }))}
+                className="w-full sm:w-auto sm:min-w-[200px] sm:max-w-[320px]"
+              />
+            )}
 
-          {activeDataset && <Badge tone="primary">{activeDataset.name}</Badge>}
+            {activeDataset && (
+              <Badge tone="primary" className="max-w-full whitespace-normal break-words text-left">
+                {activeDataset.name}
+              </Badge>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -602,7 +651,7 @@ export function DashboardStudioPage() {
       {datasetsQ.data && datasetsQ.data.length > 0 && (
         <div className="liquid-glass rounded-xl p-3 sm:p-3.5">
           <form onSubmit={handleQuickGenerate} className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
-            <div className="flex items-center gap-2 sm:w-auto">
+            <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:max-w-[320px]">
               <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-ai)]" />
               <Select
                 size="sm"
@@ -614,7 +663,7 @@ export function DashboardStudioPage() {
                   label: d.name,
                   description: `${d.row_count.toLocaleString()} rows`,
                 }))}
-                className="w-full bg-[var(--bg-canvas)] sm:w-auto sm:min-w-[180px]"
+                className="min-w-0 flex-1 bg-[var(--bg-canvas)] sm:min-w-[200px]"
               />
             </div>
             <input
@@ -679,7 +728,7 @@ export function DashboardStudioPage() {
                       { value: '', label: `All ${opt.column}` },
                       ...opt.values.map((v) => ({ value: String(v), label: String(v) })),
                     ]}
-                    className="min-w-0 flex-1 bg-[var(--bg-canvas)] sm:min-w-[140px] sm:flex-initial"
+                    className="w-full min-w-[140px] flex-1 bg-[var(--bg-canvas)] sm:w-auto sm:flex-initial"
                   />
                 ))}
 
@@ -883,10 +932,10 @@ export function DashboardStudioPage() {
           {(versionsQ.data || []).map((v) => (
             <div
               key={v.id}
-              className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs"
+              className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs"
             >
-              <div>
-                <p className="font-semibold">
+              <div className="min-w-0 flex-1">
+                <p className="break-words font-semibold">
                   Version {v.version_number} — {v.change_summary}
                 </p>
                 <p className="text-[var(--text-muted)]">{new Date(v.created_at).toLocaleString()}</p>
@@ -894,6 +943,7 @@ export function DashboardStudioPage() {
               <Button
                 size="sm"
                 variant="outline"
+                className="shrink-0"
                 onClick={() => {
                   setVersionsOpen(false);
                   void persistSpec(v.spec, `Restored v${v.version_number}`);

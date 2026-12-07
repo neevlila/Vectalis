@@ -1,41 +1,49 @@
-# NEXUS BI — API Documentation
+# VECTALIS — API Documentation
 
-Base URL: `/api/v1` (Health check at `/health`)
+All serverless endpoints are implemented under `api/` as Vercel TypeScript Functions (`maxDuration: 60` in `vercel.json`) and served under `/api/*` with `Cache-Control: no-store`.
+
+---
+
+## System & Health
+
+### `GET /api/health`
+Returns service liveness status without exposing secrets (`status`, `health`, `timestamp`, `version: "2.0.0"`). Returns `405` on non-GET/OPTIONS methods.
+
+### `GET /api/v1/system/capabilities`
+Returns public runtime configuration: `ai_primary_provider`, `ai_fallback_provider`, `gemini_enabled`, `gemini_model`, NVIDIA NIM capability flags, `storage_mode`, `max_upload_size_mb` (`10`), `max_dataset_rows` (`100000`), and `google_oauth_enabled`. Never exposes secret keys.
+
+---
 
 ## Authentication
-All protected routes require `Authorization: Bearer <access_token>`.
-- `POST /api/v1/auth/signup` — Register account (`email`, `password`, `full_name`)
-- `POST /api/v1/auth/login` — Authenticate and receive JWT access token
-- `POST /api/v1/auth/logout` — End session
-- `GET /api/v1/auth/me` — Get current user profile
-- `PATCH /api/v1/auth/me` — Update profile or theme preference
 
-## Datasets
-- `GET /api/v1/datasets` — List user datasets (search/sort)
-- `POST /api/v1/datasets/upload` — Upload CSV/XLSX/JSON (`multipart/form-data`)
-- `GET /api/v1/datasets/{dataset_id}` — Dataset metadata & quality profile
-- `GET /api/v1/datasets/{dataset_id}/preview` — Paginated rows (`page`, `page_size`)
-- `POST /api/v1/datasets/{dataset_id}/clean` — Apply explicit reversible cleaning step (e.g. drop duplicates, fill missing)
-- `POST /api/v1/datasets/{dataset_id}/insights` — Deterministic statistical insights, outliers & correlations
-- `DELETE /api/v1/datasets/{dataset_id}` — Delete dataset and stored file
+### `GET /api/v1/auth/google/login?frontend_origin=<origin>`
+Generates a Google OAuth authorization URL with a signed HS256 JWT `state` (`api/_lib/googleOAuth.ts`). Clamps untrusted `frontend_origin` values against `ALLOWED_ORIGINS` to prevent open redirects.
 
-## Dashboards & AI
-- `GET /api/v1/dashboards` — List user dashboards
-- `POST /api/v1/dashboards` — Create/save dashboard specification
-- `POST /api/v1/dashboards/generate` — Generate dashboard spec + computed data from natural language prompt
-- `GET /api/v1/dashboards/{dashboard_id}` — Load dashboard spec & recompute live widget data (supports filter query/body)
-- `POST /api/v1/dashboards/{dashboard_id}/query` — Recompute dashboard widgets with global/date filters
-- `PATCH /api/v1/dashboards/{dashboard_id}` — Update dashboard title, layout, or widgets (saves new version)
-- `POST /api/v1/dashboards/{dashboard_id}/duplicate` — Duplicate dashboard
-- `DELETE /api/v1/dashboards/{dashboard_id}` — Delete dashboard
-- `GET /api/v1/dashboards/{dashboard_id}/versions` — List saved dashboard versions
+### `GET /api/v1/auth/google/callback`
+Validates the signed OAuth `state`, exchanges the authorization code, provisions/links the user session, and redirects back to `/auth/callback`.
 
-## AI Analyst
-- `POST /api/v1/ai/ask` — Ask analytical question or request conversational dashboard modification
-- `GET /api/v1/ai/conversations/{dashboard_id}` — Retrieve conversation messages
+### `POST /api/v1/auth/oauth/supabase`
+Verifies a Supabase OAuth `access_token` against Supabase Auth and returns the normalized user profile. Returns `401` on missing or invalid tokens.
 
-## Reports
-- `GET /api/v1/reports` — List generated reports
-- `POST /api/v1/reports/export` — Generate PDF, XLSX, or CSV report for a dashboard
-- `GET /api/v1/reports/{report_id}/download` — Download generated report artifact
-- `DELETE /api/v1/reports/{report_id}` — Delete report
+> **Direct Client Supabase Operations:** Standard email/password registration, login, session refresh, password recovery (`resetPasswordForEmail`), dataset CRUD, dashboard CRUD, version history, and conversation history execute directly from `frontend/src/services/dataStore.ts` via `@supabase/supabase-js` under PostgreSQL Row-Level Security (RLS).
+
+---
+
+## AI Endpoints (Bearer JWT Required)
+
+All `/api/v1/ai/*` endpoints require `Authorization: Bearer <supabase-jwt>` validated in `api/_lib/auth.ts` (`jose` HS256/JWKS + Supabase Auth fallback) and validate request bodies via Zod schemas.
+
+### `POST /api/v1/ai/dashboard`
+Generates a structured `DashboardSpec` JSON plan from column profiles and optional user prompt (`ai_primary_provider` -> `ai_fallback_provider` -> deterministic fallback).
+
+### `POST /api/v1/ai/ask`
+Answers analytical questions grounded in the computed dashboard payload (KPIs, chart categories/series, anomalies, summary insights) or generates structured dashboard patch actions (`update_charts`, `add_charts`, `remove_chart_ids`, `add_kpis`, `set_filters`).
+
+### `POST /api/v1/ai/analyze-image`
+Analyzes a base64-encoded PNG/JPEG/WEBP image (up to `4_000_000` chars) via multimodal vision / NVIDIA Super-VL when configured.
+
+### `POST /api/v1/ai/parse-document`
+Extracts structured tabular/text content from uploaded document payloads via NVIDIA Parse when configured.
+
+### `POST /api/v1/ai/benchmark` & `GET|POST /api/v1/ai/telemetry`
+Runs authorized AI latency/routing checks and records client analytics telemetry metrics when enabled.

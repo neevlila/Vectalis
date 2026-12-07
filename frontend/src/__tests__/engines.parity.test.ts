@@ -248,4 +248,70 @@ describe('Browser Analytics Engine — Python Reference Parity', () => {
     const payload = await computeDashboardPayload(singleTable, columns, spec);
     expect(payload.charts[0].validation_error).toMatch(/at least 2 numerical columns/i);
   });
+
+  it('normalizes numeric epoch timestamps (e.g. DuckDB Arrow DATE_TRUNC) without NaN-NaN dates', async () => {
+    const { normalizeDateIso } = await import('@/engines/tableTypes');
+    const janEpoch = Date.UTC(2025, 0, 1);
+    const febEpoch = Date.UTC(2025, 1, 1);
+
+    expect(normalizeDateIso(janEpoch)).toBe('2025-01-01T00:00:00.000Z');
+    expect(normalizeDateIso(febEpoch)).toBe('2025-02-01T00:00:00.000Z');
+    expect(normalizeDateIso(Number.NaN)).toBeNull();
+
+    // Verify strftime SQL query shape + simulated numeric-epoch in-memory fallback (regression guard for AUD-01)
+    const table = await parseRawBytesToTable(encode(SAMPLE_CSV), 'sales.csv', 'csv');
+    const numericEpochTable = {
+      ...table,
+      rows: table.rows.map((r) => ({
+        ...r,
+        order_date: Date.parse(String(r.order_date)),
+      })),
+    };
+    const { columns } = profileTable(table);
+    const spec: DashboardSpec = {
+      title: 'Time Series Test',
+      description: '',
+      date_column: 'order_date',
+      filter_columns: [],
+      kpis: [],
+      charts: [
+        {
+          id: 'ts1',
+          title: 'Monthly Revenue',
+          chart_type: 'line',
+          x_column: 'order_date',
+          y_column: 'revenue',
+          aggregation: 'sum',
+          time_grain: 'month',
+          sort_by: 'label',
+          sort_order: 'asc',
+          limit: 12,
+          width: 2,
+        },
+      ],
+      active_filters: [],
+    };
+    // 1. In-memory computation when rows hold numeric epoch timestamps
+    const memPayload = await computeDashboardPayload(numericEpochTable, columns, spec);
+    expect(memPayload.charts[0].categories).toEqual(['2025-01', '2025-02']);
+    expect(memPayload.charts[0].series[0].data).toEqual([2000, 3000]);
+
+    // 2. SqlRunner query uses DuckDB strftime(DATE_TRUNC(...)) string bucket
+    const mockSql = {
+      tableName: 'dataset',
+      query: async (sql: string) => {
+        if (sql.includes('DATE_TRUNC')) {
+          expect(sql).toContain("strftime(DATE_TRUNC('month'");
+          return [
+            { bucket: '2025-01', metric: 2000 },
+            { bucket: '2025-02', metric: 3000 },
+          ];
+        }
+        return [];
+      },
+    };
+    const sqlPayload = await computeDashboardPayload(table, columns, spec, mockSql);
+    expect(sqlPayload.charts[0].categories).toEqual(['2025-01', '2025-02']);
+    expect(sqlPayload.charts[0].series[0].data).toEqual([2000, 3000]);
+  });
 });

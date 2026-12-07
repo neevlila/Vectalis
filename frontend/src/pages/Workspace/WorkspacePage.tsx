@@ -251,8 +251,8 @@ export function WorkspacePage() {
               <Card key={dash.id} className="flex flex-col justify-between p-5">
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-semibold text-[var(--text-primary)]">{dash.title}</h3>
-                    <Badge>v{dash.current_version}</Badge>
+                    <h3 className="min-w-0 flex-1 break-words font-semibold text-[var(--text-primary)]">{dash.title}</h3>
+                    <Badge className="shrink-0">v{dash.current_version}</Badge>
                   </div>
                   <p className="mt-1.5 line-clamp-2 text-xs text-[var(--text-secondary)]">
                     {dash.description || 'Interactive BI dashboard'}
@@ -297,17 +297,17 @@ export function WorkspacePage() {
           <div className="grid gap-4 md:grid-cols-2">
             {datasets.map((ds) => (
               <Card key={ds.id} className="flex flex-col gap-3 p-4 min-[420px]:flex-row min-[420px]:items-center min-[420px]:justify-between">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="truncate text-sm font-semibold">{ds.name}</h3>
-                    <Badge tone="primary">{ds.file_format.toUpperCase()}</Badge>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="break-words text-sm font-semibold">{ds.name}</h3>
+                    <Badge tone="primary" className="shrink-0">{ds.file_format.toUpperCase()}</Badge>
                   </div>
                   <p className="mt-1 tabular-nums text-xs text-[var(--text-muted)]">
                     {ds.row_count.toLocaleString()} rows • {ds.column_count} cols • Completeness{' '}
                     {ds.quality.completeness_score}%
                   </p>
                 </div>
-                <Link to={`/upload?datasetId=${ds.id}`}>
+                <Link to={`/upload?datasetId=${ds.id}`} className="shrink-0">
                   <Button size="sm" variant="outline">
                     Inspect
                   </Button>

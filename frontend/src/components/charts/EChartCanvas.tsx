@@ -42,7 +42,7 @@ function buildOption(chart: ComputedChart, isDark: boolean, containerWidth: numb
   const baseTooltip: TooltipComponentOption = {
     trigger: chart.chart_type === 'pie' || chart.chart_type === 'donut' || chart.chart_type === 'scatter' ? 'item' : 'axis',
     confine: true,
-    triggerOn: 'mousemove|click',
+    triggerOn: 'mousemove|click|mousewheel',
     backgroundColor: tooltipBg,
     borderColor: tooltipBorder,
     textStyle: { color: tooltipText, fontSize: isCompact ? 11 : 12 },
@@ -141,7 +141,8 @@ function buildOption(chart: ComputedChart, isDark: boolean, containerWidth: numb
 
   const values = (chart.series[0]?.data || []) as number[];
   const isLineOrArea = chart.chart_type === 'line' || chart.chart_type === 'area';
-  const shouldRotate = chart.categories.length > (isCompact ? 4 : 6);
+  const hasLongLabels = chart.categories.some((c) => String(c).length > 12);
+  const shouldRotate = chart.categories.length > (isCompact ? 3 : 6) || (hasLongLabels && chart.categories.length > 2);
 
   return {
     color: [
@@ -165,10 +166,10 @@ function buildOption(chart: ComputedChart, isDark: boolean, containerWidth: numb
       axisLabel: {
         color: textColor,
         fontSize: isCompact ? 10 : 11,
-        rotate: shouldRotate ? (isCompact ? 32 : 25) : 0,
+        rotate: shouldRotate ? (isCompact ? 30 : 22) : 0,
         overflow: 'truncate',
-        width: isCompact ? 58 : 90,
-        interval: 'auto',
+        width: shouldRotate ? (isCompact ? 76 : 110) : (isCompact ? 68 : 96),
+        interval: chart.categories.length <= (isCompact ? 5 : 10) ? 0 : 'auto',
         hideOverlap: true,
       },
       axisLine: { lineStyle: { color: gridLineColor } },

@@ -20,7 +20,7 @@ import { Badge, Button, Card } from '@/components/ui/Primitives';
 const FAQS = [
   {
     q: 'Does VECTALIS fabricate or estimate numbers using AI?',
-    a: 'No. Gemini plans the dashboard structure, selects visualizations, and explains insights, while every metric, aggregation, correlation, and trend is calculated deterministically by our Python DuckDB and Pandas backend.',
+    a: 'No. Gemini plans the dashboard structure, selects visualizations, and explains insights, while every metric, aggregation, correlation, and trend is calculated deterministically by our browser DuckDB-WASM Web Worker analytics engine.',
   },
   {
     q: 'Which file formats and dataset sizes are supported?',
@@ -43,6 +43,9 @@ export function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       {/* Navigation */}
       <header className="liquid-glass-nav sticky top-0 z-30 border-b border-[var(--border-subtle)]">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6">
@@ -81,7 +84,7 @@ export function LandingPage() {
         </div>
       </header>
 
-      <main>
+      <main id="main-content">
         {/* Hero */}
         <section className="mx-auto max-w-7xl px-4 pb-12 pt-10 sm:px-6 sm:pb-16 sm:pt-14 lg:pt-20">
           <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
@@ -92,7 +95,7 @@ export function LandingPage() {
               </h1>
               <p className="max-w-xl text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg">
                 Upload CSV, Excel, or JSON datasets, audit data quality automatically, and generate interactive
-                dashboards through natural language—backed by deterministic Python & DuckDB analytics.
+                dashboards through natural language—backed by deterministic DuckDB-WASM analytics.
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Link to={ctaTarget}>
@@ -194,7 +197,7 @@ export function LandingPage() {
               {[
                 { title: '1. Ingest & Profile', desc: 'Upload CSV, XLSX, or JSON. Detect types, missing values, and duplicates safely.', icon: Database },
                 { title: '2. AI Planning', desc: 'Gemini translates your prompt and schema metadata into a validated JSON dashboard spec.', icon: Sparkles },
-                { title: '3. DuckDB Execution', desc: 'Backend engines compute KPIs, grouped series, correlations, and outliers deterministically.', icon: BarChart3 },
+                { title: '3. DuckDB-WASM Execution', desc: 'In-browser Web Worker SQL computes KPIs, grouped series, correlations, and outliers deterministically.', icon: BarChart3 },
                 { title: '4. Converse & Export', desc: 'Refine charts via conversation, apply live filters, and export PDF or Excel reports.', icon: Compass },
               ].map((step) => {
                 const Icon = step.icon;
@@ -265,7 +268,7 @@ export function LandingPage() {
                     </tr>
                     <tr>
                       <td className="px-4 py-3 font-medium">Deterministic calculations</td>
-                      <td className="px-4 py-3 text-[var(--status-positive)]">DuckDB + Pandas</td>
+                      <td className="px-4 py-3 text-[var(--status-positive)]">DuckDB-WASM</td>
                       <td className="px-4 py-3 text-[var(--text-muted)]">Error-prone cell refs</td>
                     </tr>
                   </tbody>
